@@ -214,3 +214,35 @@ td.actions { white-space: nowrap; }
 .offline-bar--pending { background: #fdf3d8; color: #7a5a10; border: 1px solid #e6c76a; }
 .offline-bar--ok { background: #e8f5ee; color: #14663c; border: 1px solid #9ed3b5; }
 .offline-bar__btn { background: #14100c; color: #fff; border: 0; padding: 5px 12px; border-radius: 999px; font-size: 13px; }
+
+/* ===== ثيم المنصة الداكن: موجات حمرا/سودا/ذهبي ===== */
+:root { --page: #1b0509; --ink: #fdf8ef; --ink2: #e2d3b3; --hair: rgba(212, 175, 55, 0.38); --panel: rgba(255, 248, 239, 0.06); }
+html, body { background-color: #0d0d0d; color: var(--ink); }
+body::before { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201600%20900%22%20preserveAspectRatio%3D%22xMidYMid%20slice%22%3E%3Crect%20width%3D%221600%22%20height%3D%22900%22%20fill%3D%22%230d0d0d%22/%3E%0A%3Cpath%20d%3D%22M0%20120C300%2040%20500%20260%20800%20190S1300%2040%201600%20140V300C1300%20220%201100%20400%20800%20330S300%20200%200%20290Z%22%20fill%3D%22%238f0d22%22/%3E%0A%3Cpath%20d%3D%22M0%20260C300%20180%20520%20400%20800%20330S1300%20190%201600%20280V400C1300%20340%201100%20520%20800%20450S300%20330%200%20410Z%22%20fill%3D%22%23c8102e%22%20opacity%3D%22.85%22/%3E%0A%3Cpath%20d%3D%22M0%20380C300%20310%20540%20520%20800%20450S1300%20330%201600%20410V470C1300%20440%201100%20600%20800%20540S300%20440%200%20490Z%22%20fill%3D%22%233a3a3c%22/%3E%0A%3Cpath%20d%3D%22M0%20470C300%20410%20560%20620%20800%20540S1300%20450%201600%20500V580C1300%20560%201100%20700%20800%20640S300%20560%200%20600Z%22%20fill%3D%22%23161616%22/%3E%0A%3Cpath%20d%3D%22M0%20590C300%20520%20560%20720%20800%20650S1300%20560%201600%20610V700C1300%20680%201100%20800%20800%20750S300%20680%200%20710Z%22%20fill%3D%22%23a08a2c%22/%3E%0A%3Cpath%20d%3D%22M0%20690C300%20640%20560%20820%20800%20760S1300%20690%201600%20720V900H0Z%22%20fill%3D%22%236e0a1c%22/%3E%0A%3Cpath%20d%3D%22M0%200H1600V130C1300%2060%201100%20230%20800%20170S300%2050%200%20110Z%22%20fill%3D%22%23101010%22/%3E%3C/svg%3E"); background-size: cover; background-position: center; }
+.sheet { background: linear-gradient(180deg, rgba(120, 8, 28, 0.92) 0%, rgba(42, 4, 12, 0.96) 40%, rgba(13, 13, 13, 0.97) 100%); border: 1px solid var(--gold); box-shadow: 0 22px 60px rgba(0,0,0,.6), inset 0 3px 0 var(--red); }
+.brandbar { border-color: rgba(212,175,55,.6); }
+input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], input[type="date"], input[type="time"], select, textarea { background: rgba(255,248,239,.08); color: var(--ink); border-color: var(--hair); }
+select option { color: #14100c; background: #fdf8ef; }
+.btn--ghost { color: var(--ink); border-color: var(--hair); }
+.btn--dark { background: var(--black); border: 1px solid var(--hair); }
+.btn--danger { background: transparent; color: #ff9a92; border-color: rgba(255,154,146,.5); }
+.linkbtn { color: var(--gold); }
+.stat, .card, .tablewrap, .carditem { background: var(--panel); border-color: var(--hair); }
+.stat .n { color: var(--gold); }
+.nav { border-bottom-color: var(--hair); }
+.nav button { background: transparent; border: 0; border-radius: 0; color: var(--ink2); padding: 10px 12px; }
+.nav button[aria-current="page"] { background: transparent; color: var(--ink); border-bottom: 2px solid var(--red); font-weight: 700; }
+th { background: rgba(212,175,55,.14); color: var(--ink); }
+th, td { border-bottom-color: rgba(212,175,55,.18); }
+.pill--ok { background: rgba(28,122,74,.25); color: #8fe0b2; }
+.pill--late { background: rgba(200,16,46,.3); color: #ffb3bc; }
+.pill--warn { background: rgba(212,175,55,.2); color: var(--gold); }
+.pill--off { background: rgba(255,255,255,.12); color: var(--ink2); }
+.msg--err { background: rgba(200,16,46,.25); color: #ffd0d5; border-color: rgba(200,16,46,.6); }
+.msg--ok { background: rgba(28,122,74,.25); color: #b8f0d0; border-color: rgba(28,122,74,.6); }
+.msg--info { background: rgba(212,175,55,.14); color: #f3e2ae; border-color: rgba(212,175,55,.4); }
+.modal { background: #1b0509; color: var(--ink); }
+.who b, h3, h4 { color: var(--ink); }
+.offline-bar--pending { background: rgba(212,175,55,.2); color: #f3e2ae; }
+.offline-bar--ok { background: rgba(28,122,74,.3); color: #b8f0d0; }
+@media print { body { color: #14100c !important; } .card, .carditem { background: #fff !important; } }
