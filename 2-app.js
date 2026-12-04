@@ -147,6 +147,13 @@
         }
         state.offlineStart = false;
         state.staff = data || null;
+        state.studentData = null;
+        if (!(state.staff && state.staff.active)) {
+            try {
+                const r = await sb.rpc('my_student_data');
+                if (!r.error && r.data) state.studentData = r.data;
+            } catch (e) { /* مش طالب */ }
+        }
     }
 
     async function signIn(email, password) {
@@ -155,11 +162,11 @@
         await loadStaff();
     }
 
-    async function signUp(fullName, phone, email, password) {
+    async function signUp(fullName, phone, email, password, kind) {
         const { data, error } = await sb.auth.signUp({
             email: email,
             password: password,
-            options: { data: { full_name: fullName, phone: phone } },
+            options: { data: { full_name: fullName, phone: phone, kind: kind || 'staff' } },
         });
         if (error) throw error;
         const needsConfirm = !data.session;
@@ -235,6 +242,8 @@
             bind();
             return;
         }
+        if (state.studentData) { renderStudent(); return; }
+        if (isStudentUser()) { renderClaim(); return; }
         if (!state.staff) {
             app.innerHTML = drawFlash() + '<div class="empty">مفيش صف مشرف مرتبط بالحساب ده.<br>كلّم الأستاذ محمد.</div>' +
                 '<div style="text-align:center;margin-top:10px"><button class="btn btn--ghost" data-act="logout">خروج</button></div>';
@@ -243,6 +252,60 @@
         }
         if (!state.staff.active && !isOwner()) { renderPending(); return; }
         renderShell();
+    }
+
+
+    function isStudentUser() {
+        const u = state.session && state.session.user;
+        return !!(u && u.user_metadata && u.user_metadata.kind === 'student') && !isOwner();
+    }
+
+    function renderClaim() {
+        const name = (state.session.user.user_metadata && state.session.user.user_metadata.full_name) || '';
+        app.innerHTML = '<div class="login">' + drawFlash() +
+            '<h1>أهلًا ' + esc(name) + '</h1>' +
+            '<p class="lead">اكتب الكود المطبوع على كارتك (نفس اللي جوه الـQR) عشان نربط حسابك ببياناتك.</p>' +
+            '<form id="claimform"><div class="field"><label>كود الكارت</label><input type="text" name="code" dir="ltr" required placeholder="USTAZ|..."></div>' +
+            '<button class="btn btn--full" type="submit">ربط الحساب</button></form>' +
+            '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
+        bind();
+        document.getElementById('claimform').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const code = String(new FormData(ev.target).get('code') || '').trim();
+            try {
+                const r = await sb.rpc('claim_student', { code: code });
+                if (r.error) throw r.error;
+                if (!r.data) { flash('err', 'الكود غلط أو الكارت ده مربوط بحساب تاني. اتأكد من الكود أو كلّم الأستاذ.'); renderClaim(); return; }
+                await loadStaff();
+                render();
+            } catch (error) { flash('err', errText(error)); renderClaim(); }
+        });
+    }
+
+    function renderStudent() {
+        const d = state.studentData || {};
+        const st = d.student || {};
+        const att = d.attendance || [];
+        const grades = d.grades || [];
+        const skip = { id: 1, student_id: 1, recorded_by: 1, created_at: 1, recorded_at: 1 };
+        const aLabel = { present: 'حاضر', absent: 'غايب' };
+        app.innerHTML = '<div class="login" style="max-width:560px">' + drawFlash() +
+            '<h1>' + esc(st.name || '') + '</h1>' +
+            '<p class="lead">' + esc([st.grade, st.branch].filter(Boolean).join(' — ')) + '</p>' +
+            '<div class="stats"><div class="stat"><div class="n">' + att.filter(function (a) { return a.status === 'present'; }).length + '</div><div class="l">حضور</div></div>' +
+            '<div class="stat"><div class="n">' + att.filter(function (a) { return a.status === 'absent'; }).length + '</div><div class="l">غياب</div></div></div>' +
+            '<h3 class="sub">الحضور</h3>' +
+            (att.length ? att.map(function (a) {
+                return '<div class="card"><b>' + esc(a.session_title || '') + '</b> — ' + esc(fmtDate(a.session_date)) + ' <span class="pill ' + (a.status === 'present' ? 'pill--ok' : 'pill--late') + '">' + esc(aLabel[a.status] || a.status) + '</span></div>';
+            }).join('') : '<div class="empty">لسه مفيش حضور متسجل.</div>') +
+            '<h3 class="sub">الدرجات</h3>' +
+            (grades.length ? grades.map(function (g) {
+                const extra = Object.keys(g).filter(function (k) { return !skip[k] && k !== 'kind' && k !== 'label' && g[k] !== null && g[k] !== ''; })
+                    .map(function (k) { return esc(String(g[k])); }).join(' · ');
+                return '<div class="card"><b>' + esc(g.kind || '') + '</b> ' + esc(g.label || '') + '<div class="meta">' + extra + '</div></div>';
+            }).join('') : '<div class="empty">لسه مفيش درجات متسجلة.</div>') +
+            '<button class="btn btn--ghost btn--full" data-act="logout" style="margin-top:14px">خروج</button></div>';
+        bind();
     }
 
     function renderPending() {
@@ -255,7 +318,7 @@
         bind();
     }
 
-    const STUDENT_ENABLED = false; // يتفعّل بعد موافقة الأستاذ على تعديل القاعدة
+    const STUDENT_ENABLED = true;
 
     function renderLogin(mode) {
         if (mode === 'login' || mode === 'signup') state.loginMode = mode;
@@ -316,10 +379,13 @@
                         String(fd.get('full_name') || '').trim(),
                         String(fd.get('phone') || '').trim(),
                         String(fd.get('email') || '').trim(),
-                        String(fd.get('password') || '')
+                        String(fd.get('password') || ''),
+                        role
                     );
                     state.loginMode = 'login';
-                    flash('ok', needsConfirm
+                    flash('ok', role === 'student' ? (needsConfirm
+                        ? 'تم إنشاء الحساب. افتح رسالة التأكيد في إيميلك، وبعدها ادخل واكتب كود كارتك.'
+                        : 'تم إنشاء حسابك. ادخل بإيميلك والباسورد واكتب كود كارتك.') : needsConfirm
                         ? 'تم إنشاء الحساب. افتح رسالة التأكيد في إيميلك، وبعدها استنى الأستاذ يفعّلك.'
                         : 'تم إنشاء حسابك. استنى الأستاذ محمد يفعّلك، وبعدها ادخل عادي.');
                     render();
