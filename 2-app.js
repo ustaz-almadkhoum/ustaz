@@ -305,6 +305,10 @@
         });
     }
 
+    const SUBJECTS = ['النحو', 'الأدب', 'النصوص', 'القراءة', 'البلاغة', 'القصة', 'التعبير'];
+
+    let contentOpen = null;
+
     const CONTENT_SECTIONS = [
         { id: 'sharh', title: 'محاضرات الشرح', note: 'شرح المنهج حصة بحصة' },
         { id: 'review', title: 'محاضرات المراجعات', note: 'مراجعات وملخصات قبل الامتحان' },
@@ -319,6 +323,15 @@
 
     const CONTENT_ART = { sharh: ART_SHARH, review: ART_REVIEW, pdf: ART_PDF };
 
+    function branchesHtml(sec, grade) {
+        return '<div class="branches">' +
+            '<div class="branches__title">فروع ' + esc(grade) + ' — ' + esc(sec.title) + '</div>' +
+            '<div class="bgrid">' + SUBJECTS.map(function (b) {
+                return '<button class="btile" type="button" data-branch="' + esc(sec.id) + '|' + esc(grade) + '|' + esc(b) + '"><span class="btile__dot"></span>' + esc(b) + '</button>';
+            }).join('') + '</div>' +
+        '</div>';
+    }
+
     function contentTilesHtml() {
         return '<div class="content-tiles">' + CONTENT_SECTIONS.map(function (sec) {
             return '<div class="ctile">' +
@@ -326,8 +339,14 @@
                 '<h4>' + esc(sec.title) + '</h4>' +
                 '<div class="ctile__note">' + esc(sec.note) + '</div>' +
                 '<div class="cgrid">' + GRADES.map(function (g) {
-                    return '<button class="gtile" type="button" data-content="' + esc(sec.id) + '|' + esc(g) + '">' + esc(g) + '</button>';
+                    const key = sec.id + '|' + g;
+                    return '<button class="gtile' + (contentOpen === key ? ' is-open' : '') + '" type="button" data-content="' + esc(key) + '">' + esc(g) + '</button>';
                 }).join('') + '</div>' +
+                (function () {
+                    const parts = String(contentOpen || '').split('|');
+                    if (parts[0] !== sec.id || !parts[1]) return '';
+                    return branchesHtml(sec, parts[1]);
+                })() +
             '</div>';
         }).join('') + '</div>';
     }
@@ -998,10 +1017,17 @@
         })();
         app.querySelectorAll('[data-content]').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                const parts = String(btn.getAttribute('data-content') || '').split('|');
+                const key = String(btn.getAttribute('data-content') || '');
+                contentOpen = (contentOpen === key) ? null : key;
+                render();
+            });
+        });
+        app.querySelectorAll('[data-branch]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const parts = String(btn.getAttribute('data-branch') || '').split('|');
                 const sec = contentSectionById(parts[0]);
                 if (!sec) return;
-                flash('info', sec.title + ' — ' + parts[1] + ': لسه مفيش محتوى مرفوع في القسم ده. الأستاذ محمد هيرفعه قريب.');
+                flash('info', sec.title + ' — ' + parts[1] + ' — ' + parts[2] + ': لسه مفيش محتوى مرفوع هنا. الأستاذ محمد هيرفعه قريب.');
                 render();
             });
         });
