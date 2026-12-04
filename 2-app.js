@@ -1312,6 +1312,28 @@
         ctx.closePath();
     }
 
+    function goldLogo(img, w, h, t) {
+        const out = document.createElement('canvas');
+        out.width = w + t * 2;
+        out.height = h + t * 2;
+        const g = out.getContext('2d');
+        const sil = document.createElement('canvas');
+        sil.width = w;
+        sil.height = h;
+        const sg = sil.getContext('2d');
+        sg.drawImage(img, 0, 0, w, h);
+        sg.globalCompositeOperation = 'source-in';
+        sg.fillStyle = GOLD;
+        sg.fillRect(0, 0, w, h);
+        const steps = 18;
+        for (let i = 0; i < steps; i++) {
+            const a = (Math.PI * 2 * i) / steps;
+            g.drawImage(sil, t + Math.cos(a) * t, t + Math.sin(a) * t);
+        }
+        g.drawImage(img, t, t, w, h);
+        return out;
+    }
+
     async function drawCard(canvas, student) {
         const ctx = canvas.getContext('2d');
         const photo = await loadImage(TEACHER_PHOTO);
@@ -1392,7 +1414,11 @@
         ctx.closePath();
         ctx.clip();
         const seat = seated || photo;
-        if (seat) ctx.drawImage(seat, W / 2 - r2, c2y - r2, r2 * 2, r2 * 2);
+        if (seat) {
+            const sw = seat.width * 0.645;
+            const sh = Math.min(seat.height - seat.height * 0.05, sw);
+            ctx.drawImage(seat, seat.width * 0.19, seat.height * 0.05, sw, sh, W / 2 - r2, c2y - r2, r2 * 2, r2 * 2);
+        }
         else { ctx.fillStyle = '#efe3c8'; ctx.fillRect(W / 2 - r2, c2y - r2, r2 * 2, r2 * 2); }
         ctx.restore();
         ctx.strokeStyle = GOLD;
@@ -1405,7 +1431,11 @@
         const lw = Math.round(W * 0.76);
         const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
         const logoY = c2y + r2 + Math.round(H * 0.012);
-        if (logo) ctx.drawImage(logo, Math.round((W - lw) / 2), logoY, lw, lh);
+        if (logo) {
+            const edge = Math.max(2, Math.round(W * 0.005));
+            const framed = goldLogo(logo, lw, lh, edge);
+            ctx.drawImage(framed, Math.round((W - framed.width) / 2), logoY - edge, framed.width, framed.height);
+        }
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
