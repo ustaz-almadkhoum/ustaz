@@ -1402,7 +1402,7 @@
         ctx.stroke();
 
         /* اللوجو */
-        const lw = Math.round(W * 0.80);
+        const lw = Math.round(W * 0.76);
         const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
         const logoY = c2y + r2 + Math.round(H * 0.012);
         if (logo) ctx.drawImage(logo, Math.round((W - lw) / 2), logoY, lw, lh);
@@ -1411,7 +1411,7 @@
         ctx.textBaseline = 'top';
         const ySub = logoY + lh + Math.round(H * 0.012);
         ctx.fillStyle = RED;
-        ctx.font = 'bold ' + Math.round(W * 0.040) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.font = 'bold ' + Math.round(W * 0.037) + 'px "Geeza Pro", Tahoma, sans-serif';
         ctx.fillText('أستاذ اللغة العربية للثانوية العامة والبكالوريا', W / 2, ySub);
 
         /* أيقونات فيسبوك ويوتيوب */
