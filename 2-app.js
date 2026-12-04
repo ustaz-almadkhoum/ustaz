@@ -281,16 +281,53 @@
 
     /* ---------------- data ---------------- */
 
+    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at';
+
+    async function loadFees() {
+        const res = await sb.rpc('owner_student_fees');
+        if (!res.error) return res.data || [];
+        const fb = await sb.from('students').select('id, fees_amount, fees_status, fees_paid_on');
+        return fb.error ? [] : (fb.data || []);
+    }
+
+    async function saveFee(studentId, amount, status) {
+        const res = await sb.rpc('owner_set_fee', { p_student_id: studentId, p_amount: amount, p_status: status });
+        if (!res.error) return true;
+        const patch = { fees_amount: amount, fees_status: status, fees_paid_on: status === 'مدفوع' ? todayISO() : null };
+        const fb = await sb.from('students').update(patch).eq('id', studentId);
+        if (fb.error) { alert(errText(fb.error)); return false; }
+        return true;
+    }
+
     async function fetchStudents() {
-        const { data, error } = await sb.from('students').select('*').order('created_at', { ascending: false });
+        const { data, error } = await sb.from('students').select(STUDENT_COLS).order('created_at', { ascending: false });
         if (error) throw error;
-        state.students = (data || []).filter(function (s) { return !(s.signup_user_id && !s.user_id && !s.profile_submitted_at); });
+        const list = (data || []).filter(function (s) { return !(s.signup_user_id && !s.user_id && !s.profile_submitted_at); });
+        if (isOwner()) {
+            const fees = await loadFees();
+            const byId = {};
+            fees.forEach(function (f) { byId[f.student_id || f.id] = f; });
+            list.forEach(function (s) {
+                const f = byId[s.id];
+                if (f) { s.fees_amount = f.fees_amount; s.fees_status = f.fees_status; s.fees_paid_on = f.fees_paid_on; }
+            });
+        }
+        state.students = list;
     }
 
     async function fetchGroups() {
         const { data, error } = await sb.from('groups_overview').select('*');
         if (error) throw error;
         state.groups = data || [];
+        if (isOwner()) {
+            const res = await sb.rpc('owner_groups_fees');
+            if (!res.error && res.data) {
+                const gkey = function (g) { return [g.branch, g.days, g.slot_time].join('|'); };
+                const byKey = {};
+                res.data.forEach(function (r) { byKey[gkey(r)] = r.late_fees; });
+                state.groups.forEach(function (g) { g.late_fees = byKey[gkey(g)] != null ? byKey[gkey(g)] : 0; });
+            }
+        }
     }
 
     async function fetchMessages() {
@@ -1105,10 +1142,9 @@
                 days: String(fd.get('days') || '') || null,
                 slot_time: String(fd.get('slot_time') || '') || null,
             };
-            if (isOwner()) {
-                payload.fees_amount = Number(fd.get('fees_amount') || 0);
-                payload.fees_status = String(fd.get('fees_status') || 'متأخر');
-            }
+            const wantFees = isOwner();
+            const feeAmount = wantFees ? Number(fd.get('fees_amount') || 0) : null;
+            const feeStatus = wantFees ? String(fd.get('fees_status') || 'متأخر') : null;
             try {
                 const fileInput = wrap.querySelector('#photo-input');
                 const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
@@ -1126,6 +1162,10 @@
                     const url = await uploadPhoto(file, savedId);
                     const { error: photoError } = await sb.from('students').update({ photo_url: url }).eq('id', savedId);
                     if (photoError) throw photoError;
+                }
+                if (wantFees && savedId) {
+                    const feeOk = await saveFee(savedId, feeAmount, feeStatus);
+                    if (!feeOk) return;
                 }
                 flash('ok', student ? 'تم تعديل بيانات الطالب.' : 'تم إضافة الطالب.');
                 wrap.remove();
@@ -1394,9 +1434,9 @@
             btn.addEventListener('click', async function () {
                 const id = btn.getAttribute('data-fee');
                 const status = btn.getAttribute('data-status');
-                const patch = { fees_status: status, fees_paid_on: status === 'مدفوع' ? todayISO() : null };
-                const { error } = await sb.from('students').update(patch).eq('id', id);
-                if (error) { alert(errText(error)); return; }
+                const feeRow = (state.students || []).filter(function (s) { return s.id === id; })[0] || {};
+                const feeOk = await saveFee(id, Number(feeRow.fees_amount || 0), status);
+                if (!feeOk) return;
                 flash('ok', status === 'مدفوع' ? 'تم تسجيل الدفع.' : 'تم تحويل الحالة لمتأخر.');
                 await fetchStudents();
                 await loadView();
