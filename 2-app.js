@@ -1515,24 +1515,11 @@
         if (canvas) {
             try { blob = await new Promise(function (res) { canvas.toBlob(res, 'image/png'); }); } catch (e) { blob = null; }
         }
-        try {
-            if (blob && navigator.canShare && window.File) {
-                const file = new File([blob], fname, { type: 'image/png' });
-                if (navigator.canShare({ files: [file] })) {
-                    await navigator.share({ files: [file], text: text });
-                    flash('ok', 'اختار واتساب من القائمة، وبعدين اختار الطالب وابعت الكارت.');
-                    render();
-                    return;
-                }
-            }
-        } catch (e) {
-            if (e && e.name === 'AbortError') return;
-        }
-        /* البديل: ينزّل صورة الكارت ويفتح واتساب على رقم الطالب برسالة جاهزة */
+        /* دايماً: تنزيل صورة الكارت + فتح محادثة واتساب على رقم الطالب */
         if (blob) downloadBlob(blob, fname);
         window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
         flash('info', blob
-            ? 'نزّلنا صورة الكارت على جهازك وفتحنا واتساب على رقم الطالب — ارفق الصورة من زر المشبك وابعت.'
+            ? 'الكارت اتحفظ في صور جهازك، وواتساب فتح على محادثة الطالب — دوس المشبك واختار صورة الكارت وابعت.'
             : 'فتحنا واتساب على رقم الطالب برسالة جاهزة — ارفق صورة الكارت وابعت.');
         render();
     }
