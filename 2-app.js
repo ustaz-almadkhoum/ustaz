@@ -305,7 +305,9 @@
         });
     }
 
-    const SUBJECTS = ['النحو', 'الأدب', 'النصوص', 'القراءة', 'البلاغة', 'القصة', 'التعبير'];
+    const SUBJECTS = [
+        { name: 'النحو', icon: '<svg viewBox="0 0 24 24"><path d="M4 17c4 2 12 2 16 0"/><path d="M8 13l7-7 3 3-7 7-3.5.5z"/></svg>' }, { name: 'البلاغة', icon: '<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 10l-4.6 3.4L17 19l-5-2.8L7 19l1.6-5.6L4 10l5.8-1.7z"/></svg>' }, { name: 'الأدب', icon: '<svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-4.5-2-8-2v13c3.5 0 6 .4 8 2 2-1.6 4.5-2 8-2V4c-3.5 0-6 .4-8 2z"/><path d="M12 6v13"/></svg>' }, { name: 'النصوص', icon: '<svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/></svg>' }, { name: 'القراءة', icon: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="13" r="3.5"/><circle cx="17.5" cy="13" r="3.5"/><path d="M10 13h4"/></svg>' }, { name: 'القصة', icon: '<svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>' }, { name: 'التعبير', icon: '<svg viewBox="0 0 24 24"><path d="M5 19c3-1 5-4 5-7"/><path d="M14 4l6 6-8 8H6v-6z"/></svg>' }
+    ];
 
     let contentOpen = null;
 
@@ -327,7 +329,7 @@
         return '<div class="branches">' +
             '<div class="branches__title">فروع ' + esc(grade) + ' — ' + esc(sec.title) + '</div>' +
             '<div class="bgrid">' + SUBJECTS.map(function (b) {
-                return '<button class="btile" type="button" data-branch="' + esc(sec.id) + '|' + esc(grade) + '|' + esc(b) + '"><span class="btile__dot"></span>' + esc(b) + '</button>';
+                return '<button class="btile" type="button" data-branch="' + esc(sec.id) + '|' + esc(grade) + '|' + esc(b.name) + '"><span class="btile__img">' + b.icon + '</span>' + esc(b.name) + '</button>';
             }).join('') + '</div>' +
         '</div>';
     }
