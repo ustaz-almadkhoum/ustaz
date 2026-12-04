@@ -225,11 +225,19 @@
         state.offlineStart = false;
         state.staff = data || null;
         state.studentData = null;
+        state.signupProfile = null;
         if (!(state.staff && state.staff.active)) {
             try {
                 const r = await sb.rpc('my_student_data');
                 if (!r.error && r.data) state.studentData = r.data;
             } catch (e) { /* مش طالب */ }
+            const sd = state.studentData && state.studentData.student;
+            if (!state.studentData || (sd && !sd.grade)) {
+                try {
+                    const sp = await sb.rpc('my_signup_profile');
+                    if (!sp.error && sp.data) state.signupProfile = sp.data;
+                } catch (e) { /* مفيش سجل تسجيل */ }
+            }
         }
     }
 
@@ -266,7 +274,7 @@
     async function fetchStudents() {
         const { data, error } = await sb.from('students').select('*').order('created_at', { ascending: false });
         if (error) throw error;
-        state.students = data || [];
+        state.students = (data || []).filter(function (s) { return !(s.signup_user_id && !s.user_id && !s.profile_submitted_at); });
     }
 
     async function fetchGroups() {
@@ -319,6 +327,7 @@
             bind();
             return;
         }
+        if (state.signupProfile && !state.signupProfile.submitted && isStudentUser()) { renderProfileForm(); return; }
         if (state.studentData) { renderStudent(); return; }
         if (isStudentUser()) { renderClaim(); return; }
         if (!state.staff) {
@@ -335,6 +344,60 @@
     function isStudentUser() {
         const u = state.session && state.session.user;
         return !!(u && u.user_metadata && u.user_metadata.kind === 'student') && !isOwner();
+    }
+
+    function renderProfileForm() {
+        const sp = state.signupProfile || {};
+        const name = sp.name || (state.session.user.user_metadata && state.session.user.user_metadata.full_name) || '';
+        app.innerHTML = '<div class="login">' + drawFlash() +
+            '<h1>أهلًا ' + esc(name) + '</h1>' +
+            '<p class="lead">كمّل بياناتك كلها عشان نكمل تسجيلك. كل الخانات إجبارية.</p>' +
+            '<form id="pform">' +
+            '<div class="field"><label>العنوان</label><input type="text" name="address" value="' + esc(sp.address || '') + '" required></div>' +
+            '<div class="field"><label>موبايل الطالب</label><input type="tel" name="student_phone" dir="ltr" value="' + esc(sp.student_phone || '') + '" required></div>' +
+            '<div class="field"><label>موبايل ولي الأمر</label><input type="tel" name="parent_phone" dir="ltr" value="' + esc(sp.parent_phone || '') + '" required></div>' +
+            '<div class="field"><label>الصف</label><select name="grade" required><option value="">— اختار —</option>' + GRADES.map(function (g) {
+                return '<option value="' + esc(g) + '"' + (sp.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
+            }).join('') + '</select></div>' +
+            '<div class="field"><label>الشعبة</label><input type="text" name="track" value="' + esc(sp.track || '') + '" placeholder="علمي / أدبي" required></div>' +
+            '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(sp.college || '') + '" required></div>' +
+            '<div class="field"><label>المقر</label><select name="branch" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
+                return '<option value="' + esc(b) + '"' + (sp.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
+            }).join('') + '</select></div>' +
+            '<button class="btn btn--full" type="submit" id="pform-go" disabled>إرسال البيانات</button></form>' +
+            '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
+        bind();
+        const form = document.getElementById('pform');
+        const go = document.getElementById('pform-go');
+        const phoneOk = function (v) { return /^[0-9+ ]{8,16}$/.test(String(v || '').trim()); };
+        const check = function () {
+            const fd = new FormData(form);
+            const ok = String(fd.get('address') || '').trim() && phoneOk(fd.get('student_phone')) && phoneOk(fd.get('parent_phone')) &&
+                String(fd.get('grade') || '') && String(fd.get('track') || '').trim() && String(fd.get('college') || '').trim() && String(fd.get('branch') || '');
+            go.disabled = !ok;
+        };
+        form.addEventListener('input', check);
+        form.addEventListener('change', check);
+        check();
+        form.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            check();
+            if (go.disabled) return;
+            go.disabled = true;
+            const fd = new FormData(form);
+            try {
+                const r = await sb.rpc('student_submit_profile', {
+                    p_address: String(fd.get('address')).trim(), p_student_phone: String(fd.get('student_phone')).trim(),
+                    p_parent_phone: String(fd.get('parent_phone')).trim(), p_grade: String(fd.get('grade')),
+                    p_track: String(fd.get('track')).trim(), p_college: String(fd.get('college')).trim(), p_branch: String(fd.get('branch'))
+                });
+                if (r.error) throw r.error;
+                if (!r.data) { flash('err', 'بياناتك اتسجلت قبل كده.'); }
+                else { flash('ok', 'تم إرسال بياناتك. الأستاذ هيبعتلك الكارت، امسح الـQR بتاعه من هنا عشان يتفعل حسابك.'); }
+                await loadStaff();
+                render();
+            } catch (error) { flash('err', errText(error)); renderProfileForm(); }
+        });
     }
 
     function renderClaim() {
@@ -674,8 +737,8 @@
 
     function pendingBox(pending) {
         if (!pending.length) return '';
-        return '<div class="card" style="border:1px solid var(--gold,#d4af37);margin-bottom:14px"><h3 class="sub" style="margin-top:0">طلاب جدد بانتظار التفعيل (' + pending.length + ')</h3>' +
-            '<div class="meta" style="margin-bottom:8px">كمّل الصف والمقر من «تعديل»، وبعدين من تاب «كروت QR» دوس «إرسال واتساب» وابعتله كارته، وهو يمسح الـQR من حسابه فيتفعل.</div>' +
+        return '<div class="card" style="border:1px solid var(--gold,#d4af37);margin-bottom:14px"><h3 class="sub" style="margin-top:0">طلاب جدد أكملوا بياناتهم وبانتظار الكارت (' + pending.length + ')</h3>' +
+            '<div class="meta" style="margin-bottom:8px">الطالب كمّل بياناته بنفسه. حدّد له الأيام والميعاد من «تعديل»، وبعدين من تاب «كروت QR» دوس «إرسال واتساب» وابعتله كارته، وهو يمسح الـQR من حسابه فيتفعل.</div>' +
             pending.map(function (s) {
                 return '<div class="row" style="justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)">' +
                     '<span><b>' + esc(s.name) + '</b> <span class="meta" dir="ltr">' + esc(s.student_phone || '—') + '</span></span>' +
