@@ -988,7 +988,6 @@
             const cf = String(fd.get('confirm') || '');
             if (nw.length < 8) { flash('err', 'الباسورد الجديد لازم ٨ حروف على الأقل.'); await loadView(); return; }
             if (nw !== cf) { flash('err', 'تأكيد الباسورد مش مطابق للباسورد الجديد.'); await loadView(); return; }
-            if (nw === cur) { flash('err', 'الباسورد الجديد لازم يكون مختلف عن الباسورد الحالي.'); await loadView(); return; }
             const btn = document.getElementById('pwsave');
             if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
             try {
