@@ -246,3 +246,6 @@ th, td { border-bottom-color: rgba(212,175,55,.18); }
 .offline-bar--pending { background: rgba(212,175,55,.2); color: #f3e2ae; }
 .offline-bar--ok { background: rgba(28,122,74,.3); color: #b8f0d0; }
 @media print { body { color: #14100c !important; } .card, .carditem { background: #fff !important; } }
+.rolepick { display: flex; gap: 10px; margin: 6px 0 14px; }
+.rolebtn { flex: 1; min-height: 52px; padding: 8px 6px; font-weight: 700; font-size: 14px; color: var(--ink); background: rgba(255,248,239,.06); border: 1px solid var(--hair); border-radius: 12px; }
+.rolebtn.is-on { background: var(--red); border-color: var(--gold); color: #fff; }
