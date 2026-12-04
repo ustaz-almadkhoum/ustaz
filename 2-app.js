@@ -1,0 +1,1402 @@
+/* منصة الأستاذ محمد المدخوم — نسخة حقيقية متصلة بـ Supabase */
+(function () {
+    'use strict';
+
+    const SUPABASE_URL = 'https://svbojpfrxwhzgmfjnftn.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const TEACHER_PHOTO = 'teacher.jpg';
+    const BRAND_LOGO = 'brand-logo.png';
+    const GRADES = ['الأول بكالوريا', 'الثاني بكالوريا', 'الثالث الثانوي'];
+    const BRANCHES = ['التمليك', 'ش الجيش'];
+    const DAY_GROUPS = ['السبت والثلاثاء', 'الأحد والأربعاء', 'الإثنين والخميس'];
+    const GRADE_KINDS = ['تسميع', 'امتحان'];
+    const MSG_KINDS = ['غياب', 'درجة تسميع', 'درجة امتحان', 'عامة'];
+
+    const app = document.getElementById('app');
+    const foot = document.getElementById('foot');
+
+    const state = {
+        session: null,
+        staff: null,
+        view: 'home',
+        students: [],
+        groups: [],
+        messages: [],
+        staffList: [],
+        attendance: [],
+        grades: [],
+        sessionDate: todayISO(),
+        sessionTitle: 'حصة',
+        filterBranch: '',
+        filterDays: '',
+        busy: false,
+        flash: null,
+    };
+
+    /* ---------------- helpers ---------------- */
+
+    function todayISO() {
+        const d = new Date();
+        const off = d.getTimezoneOffset();
+        return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+    }
+
+    function esc(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function fmtDate(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso + (iso.length === 10 ? 'T00:00:00' : ''));
+        if (isNaN(d)) return esc(iso);
+        return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function fmtTime(t) {
+        if (!t) return '—';
+        const parts = String(t).split(':');
+        let h = parseInt(parts[0], 10);
+        const m = parts[1] || '00';
+        const suffix = h < 12 ? 'ص' : 'م';
+        h = h % 12 || 12;
+        return h + ':' + m + ' ' + suffix;
+    }
+
+    function money(n) {
+        const v = Number(n || 0);
+        return v.toLocaleString('ar-EG') + ' جنيه';
+    }
+
+    function isOwner() { return state.staff && state.staff.role === 'owner'; }
+    function can(flag) {
+        if (!state.staff) return false;
+        if (isOwner()) return true;
+        return !!state.staff['can_' + flag];
+    }
+
+    function flash(kind, text) { state.flash = { kind: kind, text: text }; }
+
+    function drawFlash() {
+        if (!state.flash) return '';
+        const f = state.flash;
+        state.flash = null;
+        return '<div class="msg msg--' + (f.kind === 'ok' ? 'ok' : f.kind === 'err' ? 'err' : 'info') + '">' + esc(f.text) + '</div>';
+    }
+
+    function errText(error) {
+        if (!error) return 'حصل خطأ غير معروف.';
+        const m = (error.message || '') + ' ' + (error.error_description || '');
+        if (/invalid login credentials/i.test(m)) return 'الإيميل أو الباسورد غلط.';
+        if (/email not confirmed/i.test(m)) return 'الإيميل لسه مش متأكد.';
+        if (/user already registered/i.test(m)) return 'الإيميل ده متسجل قبل كده. جرّب تدخل بيه.';
+        if (/password should be at least/i.test(m)) return 'الباسورد لازم ٦ حروف على الأقل.';
+        if (/not_owner/i.test(m)) return 'العملية دي للأستاذ بس.';
+        if (/weak_password/i.test(m)) return 'الباسورد الجديد لازم ٨ حروف على الأقل.';
+        if (/row-level security|permission denied|violates row-level/i.test(m)) return 'مالكش صلاحية للعملية دي.';
+        if (/duplicate key/i.test(m)) return 'العنصر ده متسجل قبل كده.';
+        return (error.message || 'حصل خطأ.') + (error.hint ? ' — ' + error.hint : '');
+    }
+
+    /* ---------------- auth ---------------- */
+
+    async function boot() {
+        render();
+        let session = null;
+        try {
+            const res = await Promise.race([
+                sb.auth.getSession(),
+                new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 3000); }),
+            ]);
+            session = res && res.data ? res.data.session : null;
+        } catch (error) {
+            session = null;
+        }
+        state.session = session || null;
+        sb.auth.onAuthStateChange(function (_event, session) {
+            state.session = session || null;
+            if (!session) { state.staff = null; state.view = 'home'; render(); }
+        });
+        if (state.session) {
+            await loadStaff();
+        }
+        render();
+        paintOfflineBar();
+        window.addEventListener('online', function () { syncQueue(true); });
+        window.addEventListener('offline', function () { paintOfflineBar(); });
+        if (netOnline()) syncQueue(true);
+    }
+
+    async function loadStaff() {
+        if (!state.session) return;
+        let data = null, error = null;
+        try {
+            const res = await sb.from('staff').select('*').eq('id', state.session.user.id).maybeSingle();
+            data = res.data; error = res.error;
+        } catch (thrown) {
+            error = thrown || { message: 'network' };
+        }
+        if (error) {
+            state.staff = null;
+            state.offlineStart = !netOnline();
+            if (!state.offlineStart) flash('err', errText(error));
+            return;
+        }
+        state.offlineStart = false;
+        state.staff = data || null;
+    }
+
+    async function signIn(email, password) {
+        const { error } = await sb.auth.signInWithPassword({ email: email, password: password });
+        if (error) throw error;
+        await loadStaff();
+    }
+
+    async function signUp(fullName, phone, email, password) {
+        const { data, error } = await sb.auth.signUp({
+            email: email,
+            password: password,
+            options: { data: { full_name: fullName, phone: phone } },
+        });
+        if (error) throw error;
+        const needsConfirm = !data.session;
+        await sb.auth.signOut();
+        state.session = null;
+        state.staff = null;
+        return needsConfirm;
+    }
+
+    async function signOut() {
+        await sb.auth.signOut();
+        state.session = null;
+        state.staff = null;
+        state.view = 'home';
+        render();
+    }
+
+    /* ---------------- data ---------------- */
+
+    async function fetchStudents() {
+        const { data, error } = await sb.from('students').select('*').order('created_at', { ascending: false });
+        if (error) throw error;
+        state.students = data || [];
+    }
+
+    async function fetchGroups() {
+        const { data, error } = await sb.from('groups_overview').select('*');
+        if (error) throw error;
+        state.groups = data || [];
+    }
+
+    async function fetchMessages() {
+        const { data, error } = await sb.from('message_log').select('*').order('sent_at', { ascending: false }).limit(100);
+        if (error) throw error;
+        state.messages = data || [];
+    }
+
+    async function fetchStaffList() {
+        const { data, error } = await sb.from('staff').select('*').order('created_at', { ascending: true });
+        if (error) throw error;
+        state.staffList = data || [];
+    }
+
+    async function fetchAttendance() {
+        const { data, error } = await sb.from('attendance').select('*').eq('session_date', state.sessionDate);
+        if (error) throw error;
+        const rows = data || [];
+        const queued = readQueue().filter(function (r) { return r.session_date === state.sessionDate; });
+        if (queued.length) {
+            const skip = {};
+            queued.forEach(function (r) { skip[queueKey(r)] = true; });
+            const kept = rows.filter(function (r) { return !skip[queueKey(r)]; });
+            queued.forEach(function (r) { kept.push(Object.assign({}, r, { pending: true })); });
+            state.attendance = kept;
+        } else {
+            state.attendance = rows;
+        }
+    }
+
+    async function fetchGrades() {
+        const { data, error } = await sb.from('grades').select('*').order('graded_on', { ascending: false }).limit(60);
+        if (error) throw error;
+        state.grades = data || [];
+    }
+
+    /* ---------------- render ---------------- */
+
+    function render() {
+        if (!state.session) { renderLogin(); return; }
+        if (!state.staff && state.offlineStart) {
+            app.innerHTML = drawFlash() + '<div class="empty">محتاج نت مرة واحدة عشان تفتح المنصة.<br>وصّل النت واضغط «حاول تاني».</div>' +
+                '<div style="text-align:center;margin-top:10px"><button class="btn" onclick="location.reload()">حاول تاني</button></div>';
+            bind();
+            return;
+        }
+        if (!state.staff) {
+            app.innerHTML = drawFlash() + '<div class="empty">مفيش صف مشرف مرتبط بالحساب ده.<br>كلّم الأستاذ محمد.</div>' +
+                '<div style="text-align:center;margin-top:10px"><button class="btn btn--ghost" data-act="logout">خروج</button></div>';
+            bind();
+            return;
+        }
+        if (!state.staff.active && !isOwner()) { renderPending(); return; }
+        renderShell();
+    }
+
+    function renderPending() {
+        app.innerHTML = '<div class="login">' +
+            '<h1>حسابك مستني تفعيل</h1>' +
+            '<p class="lead">يا ' + esc(state.staff.full_name || '') + '، حسابك اتسجل بنجاح.<br>' +
+            'الأستاذ محمد لسه ما فعّلوش. أول ما يفعّلك هتقدر تدخل وتشوف الطلاب والحضور والدرجات.</p>' +
+            '<button class="btn btn--ghost btn--full" data-act="logout">خروج</button>' +
+            '</div>';
+        bind();
+    }
+
+    function renderLogin(mode) {
+        const isSignup = mode === 'signup' || state.loginMode === 'signup';
+        state.loginMode = isSignup ? 'signup' : 'login';
+        const flashHtml = drawFlash();
+        app.innerHTML = '<div class="login">' + flashHtml +
+            '<h1>' + (isSignup ? 'تسجيل مشرف جديد' : 'دخول المنصة') + '</h1>' +
+            '<p class="lead">' + (isSignup
+                ? 'سجّل بياناتك، والأستاذ محمد هيفعّل حسابك بعد المراجعة.'
+                : 'ادخل بإيميلك والباسورد اللي الأستاذ محمد أو الحساب بتاعك.') + '</p>' +
+            '<form id="authform">' +
+            (isSignup
+                ? '<div class="field"><label>الاسم بالكامل</label><input type="text" name="full_name" autocomplete="name" required></div>' +
+                  '<div class="field"><label>رقم الموبايل</label><input type="tel" name="phone" inputmode="tel" autocomplete="tel" required></div>'
+                : '') +
+            '<div class="field"><label>الإيميل</label><input type="email" name="email" autocomplete="username" dir="ltr" required></div>' +
+            '<div class="field"><label>الباسورد</label><input type="password" name="password" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" dir="ltr" required minlength="6"></div>' +
+            '<button class="btn btn--full" type="submit" id="authbtn">' + (isSignup ? 'تسجيل' : 'دخول') + '</button>' +
+            '</form>' +
+            '<div style="text-align:center;margin-top:14px">' +
+            (isSignup
+                ? '<button class="linkbtn" data-act="login-mode" data-mode="login">عندي حساب بالفعل — دخول</button>'
+                : '<button class="linkbtn" data-act="login-mode" data-mode="signup">تسجيل مشرف جديد</button>') +
+            '</div>' +
+            '</div>';
+        bind();
+        const form = document.getElementById('authform');
+        form.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const btn = document.getElementById('authbtn');
+            const fd = new FormData(form);
+            btn.disabled = true;
+            btn.textContent = isSignup ? 'بيتسجل…' : 'بيدخل…';
+            try {
+                if (isSignup) {
+                    const needsConfirm = await signUp(
+                        String(fd.get('full_name') || '').trim(),
+                        String(fd.get('phone') || '').trim(),
+                        String(fd.get('email') || '').trim(),
+                        String(fd.get('password') || '')
+                    );
+                    state.loginMode = 'login';
+                    flash('ok', needsConfirm
+                        ? 'تم إنشاء الحساب. افتح رسالة التأكيد في إيميلك، وبعدها استنى الأستاذ يفعّلك.'
+                        : 'تم إنشاء حسابك. استنى الأستاذ محمد يفعّلك، وبعدها ادخل عادي.');
+                    render();
+                    return;
+                }
+                await signIn(String(fd.get('email') || '').trim(), String(fd.get('password') || ''));
+                state.loginMode = 'login';
+                state.view = 'home';
+                await refreshView();
+            } catch (error) {
+                flash('err', errText(error));
+                render();
+            }
+        });
+    }
+
+    function navItems() {
+        const items = [{ id: 'home', label: 'الرئيسية' }];
+        if (can('view') || can('register')) items.push({ id: 'students', label: 'الطلاب' });
+        if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
+        if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
+        if (can('view') || can('register')) items.push({ id: 'fees', label: 'المصروفات' });
+        if (can('view') || can('register')) items.push({ id: 'groups', label: 'المجموعات' });
+        if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
+        if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
+        if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
+        if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
+        return items;
+    }
+
+    function renderShell() {
+        const items = navItems();
+        if (!items.some(function (i) { return i.id === state.view; })) state.view = 'home';
+        const roleLabel = isOwner() ? 'المالك' : 'مشرف';
+        app.innerHTML =
+            '<div class="topbar">' +
+                '<div class="who"><b>' + esc(state.staff.full_name || state.session.user.email) + '</b><br>' + roleLabel + '</div>' +
+                '<button class="btn btn--ghost btn--sm" data-act="logout">خروج</button>' +
+            '</div>' +
+            '<div class="nav">' + items.map(function (i) {
+                return '<button data-nav="' + i.id + '"' + (state.view === i.id ? ' aria-current="page"' : '') + '>' + i.label + '</button>';
+            }).join('') + '</div>' +
+            '<div id="view">' + drawFlash() + '<div class="empty">جارٍ التحميل…</div></div>';
+        bind();
+        loadView();
+    }
+
+    async function loadView() {
+        const box = document.getElementById('view');
+        if (!box) return;
+        try {
+            if (state.view === 'home') { await fetchStudents(); await fetchGroups(); }
+            if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
+            if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
+            if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
+            if (state.view === 'groups') { await fetchGroups(); }
+            if (state.view === 'messages') { await fetchStudents(); await fetchMessages(); }
+            if (state.view === 'cards') { await fetchStudents(); }
+            if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
+            if (state.view === 'supervisors') { await fetchStaffList(); }
+        } catch (error) {
+            box.innerHTML = '<div class="msg msg--err">' + esc(errText(error)) + '</div>';
+            return;
+        }
+        const flashHtml = drawFlash();
+        const views = {
+            home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
+            fees: viewFees, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
+            cards: viewCards, scan: viewScan,
+        };
+        if (state.view === 'cards') { setTimeout(paintCards, 30); }
+        if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
+        box.innerHTML = flashHtml + views[state.view]();
+        bind();
+        foot.textContent = 'منصة الأستاذ محمد المدخوم — البيانات محفوظة على السيرفر (Supabase)';
+    }
+
+    async function refreshView() { render(); }
+
+    /* ---------------- views ---------------- */
+
+    function viewHome() {
+        const total = state.students.length;
+        const late = state.students.filter(function (s) { return s.fees_status === 'متأخر'; }).length;
+        const lateTotal = state.students.filter(function (s) { return s.fees_status === 'متأخر'; })
+            .reduce(function (sum, s) { return sum + Number(s.fees_amount || 0); }, 0);
+        return '<h2 class="title">الرئيسية</h2>' +
+            '<div class="stats">' +
+                '<div class="stat"><div class="n">' + total + '</div><div class="l">طالب مسجل</div></div>' +
+                '<div class="stat"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div></div>' +
+                '<div class="stat"><div class="n">' + money(lateTotal) + '</div><div class="l">متأخرات</div></div>' +
+                '<div class="stat"><div class="n">' + state.groups.length + '</div><div class="l">مجموعة</div></div>' +
+            '</div>' +
+            (state.groups.length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
+                '<th>الفرع</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th><th>متأخرين</th></tr></thead><tbody>' +
+                state.groups.map(function (g) {
+                    return '<tr><td>' + esc(g.branch) + '</td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
+                        '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">لسه مفيش مجموعات — أول ما تضيف طلاب هتظهر هنا.</div>');
+    }
+
+    function filteredStudents() {
+        return state.students.filter(function (s) {
+            if (state.filterBranch && s.branch !== state.filterBranch) return false;
+            if (state.filterDays && s.days !== state.filterDays) return false;
+            return true;
+        });
+    }
+
+    function filterBar() {
+        return '<div class="row" style="margin-bottom:12px">' +
+            '<div class="field"><label>الفرع</label><select data-filter="branch">' +
+                '<option value="">كل الفروع</option>' + BRANCHES.map(function (b) {
+                    return '<option value="' + esc(b) + '"' + (state.filterBranch === b ? ' selected' : '') + '>' + esc(b) + '</option>';
+                }).join('') + '</select></div>' +
+            '<div class="field"><label>الأيام</label><select data-filter="days">' +
+                '<option value="">كل المواعيد</option>' + DAY_GROUPS.map(function (d) {
+                    return '<option value="' + esc(d) + '"' + (state.filterDays === d ? ' selected' : '') + '>' + esc(d) + '</option>';
+                }).join('') + '</select></div>' +
+            (can('register') ? '<button class="btn" data-act="new-student" style="margin-bottom:1px">+ طالب جديد</button>' : '') +
+            '</div>';
+    }
+
+    function viewStudents() {
+        const list = filteredStudents();
+        return '<h2 class="title">الطلاب</h2>' + filterBar() +
+            (list.length ? '<div class="tablewrap"><table><thead><tr>' +
+                '<th>الاسم</th><th>الصف</th><th>الفرع</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
+                '</tr></thead><tbody>' + list.map(function (s) {
+                    return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(s.address || '') + '</div></td>' +
+                        '<td>' + esc(s.grade) + '<div class="meta">' + esc(s.track || '') + '</div></td>' +
+                        '<td>' + esc(s.branch) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
+                        '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
+                        '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button>' : '') +
+                        (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">مفيش طلاب مطابقين. ' + (can('register') ? 'اضغط «+ طالب جديد».' : '') + '</div>');
+    }
+
+    function viewAttendance() {
+        const list = filteredStudents();
+        const mark = {};
+        state.attendance.forEach(function (a) { mark[a.student_id + '|' + a.session_title] = a.status; });
+        return '<h2 class="title">الحضور</h2>' +
+            '<div class="row" style="margin-bottom:12px">' +
+                '<div class="field"><label>التاريخ</label><input type="date" id="att-date" value="' + esc(state.sessionDate) + '"></div>' +
+                '<div class="field"><label>اسم الحصة</label><input type="text" id="att-title" value="' + esc(state.sessionTitle) + '" placeholder="مثال: حصة المراجعة"></div>' +
+            '</div>' + filterBar() +
+            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>الفرع</th><th>الحالة</th><th>ولي الأمر</th></tr></thead><tbody>' +
+                list.map(function (s) {
+                    const current = mark[s.student_id + '|' + state.sessionTitle] || '';
+                    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.branch) + '</td>' +
+                        '<td><select data-att="' + esc(s.id) + '" style="max-width:170px">' +
+                        '<option value="">— لسه —</option>' +
+                        '<option value="present"' + (current === 'present' ? ' selected' : '') + '>حاضر</option>' +
+                        '<option value="absent"' + (current === 'absent' ? ' selected' : '') + '>غايب</option>' +
+                        '</select></td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">مفيش طلاب في الفلتر ده.</div>') +
+            '<div class="msg msg--info" style="margin-top:12px">كل ما تحدد حضور طالب بيتحفظ على السيرفر فورًا. رسالة الواتساب لولي الأمر بتتسجل في «الرسائل» — الإرسال التلقائي محتاج ربط واتساب رسمي.</div>';
+    }
+
+    function viewGrades() {
+        const names = {};
+        state.students.forEach(function (s) { names[s.id] = s.name; });
+        return '<h2 class="title">الدرجات</h2>' +
+            (can('register') ? '<div class="card"><h4>إضافة درجة</h4><form id="gradeform" class="row">' +
+                '<div class="field"><label>الطالب</label><select name="student_id" required>' + state.students.map(function (s) {
+                    return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>';
+                }).join('') + '</select></div>' +
+                '<div class="field"><label>النوع</label><select name="kind">' + GRADE_KINDS.map(function (k) {
+                    return '<option value="' + esc(k) + '">' + esc(k) + '</option>';
+                }).join('') + '</select></div>' +
+                '<div class="field"><label>العنوان</label><input type="text" name="label" placeholder="مثال: سورة البقرة ١-٢٠" required></div>' +
+                '<div class="field"><label>الدرجة</label><input type="number" name="score" step="0.5" min="0" required></div>' +
+                '<div class="field"><label>من</label><input type="number" name="max_score" step="0.5" min="1" value="20" required></div>' +
+                '<div class="field"><label>التاريخ</label><input type="date" name="graded_on" value="' + esc(todayISO()) + '"></div>' +
+                '<button class="btn" type="submit">حفظ الدرجة</button>' +
+                '</form></div>' : '') +
+            (state.grades.length ? '<h3 class="sub">آخر الدرجات</h3><div class="tablewrap"><table><thead><tr>' +
+                '<th>الطالب</th><th>النوع</th><th>العنوان</th><th>الدرجة</th><th>التاريخ</th></tr></thead><tbody>' +
+                state.grades.map(function (g) {
+                    return '<tr><td>' + esc(names[g.student_id] || '—') + '</td><td>' + esc(g.kind) + '</td><td>' + esc(g.label) +
+                        '</td><td><b>' + esc(g.score) + '</b> / ' + esc(g.max_score) + '</td><td>' + fmtDate(g.graded_on) + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">لسه مفيش درجات مسجلة.</div>');
+    }
+
+    function viewFees() {
+        const list = filteredStudents();
+        const late = list.filter(function (s) { return s.fees_status === 'متأخر'; });
+        return '<h2 class="title">المصروفات</h2>' + filterBar() +
+            '<div class="stats"><div class="stat"><div class="n">' + list.length + '</div><div class="l">طالب</div></div>' +
+            '<div class="stat"><div class="n">' + late.length + '</div><div class="l">متأخر</div></div>' +
+            '<div class="stat"><div class="n">' + money(late.reduce(function (a, s) { return a + Number(s.fees_amount || 0); }, 0)) + '</div><div class="l">إجمالي المتأخرات</div></div></div>' +
+            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
+                list.map(function (s) {
+                    return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(s.grade) + ' — ' + esc(s.branch) + '</div></td>' +
+                        '<td>' + money(s.fees_amount) + '</td>' +
+                        '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status) + '</span></td>' +
+                        '<td>' + fmtDate(s.fees_paid_on) + '</td>' +
+                        '<td class="actions">' + (can('register')
+                            ? (s.fees_status === 'مدفوع'
+                                ? '<button class="btn btn--ghost btn--sm" data-fee="' + esc(s.id) + '" data-status="متأخر">رجّعها متأخر</button>'
+                                : '<button class="btn btn--gold btn--sm" data-fee="' + esc(s.id) + '" data-status="مدفوع">تسجيل دفع</button>')
+                            : '') + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">مفيش طلاب في الفلتر ده.</div>');
+    }
+
+    function viewGroups() {
+        return '<h2 class="title">المجموعات</h2>' +
+            (state.groups.length ? '<div class="tablewrap"><table><thead><tr>' +
+                '<th>الفرع</th><th>الأيام</th><th>الميعاد</th><th>عدد الطلاب</th><th>متأخرين</th></tr></thead><tbody>' +
+                state.groups.map(function (g) {
+                    return '<tr><td><b>' + esc(g.branch) + '</b></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
+                        '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">لسه مفيش مجموعات.</div>');
+    }
+
+    function viewMessages() {
+        const names = {};
+        state.students.forEach(function (s) { names[s.id] = s.name; });
+        return '<h2 class="title">الرسائل</h2>' +
+            (can('message') ? '<div class="card"><h4>تسجيل رسالة لولي أمر</h4><form id="msgform">' +
+                '<div class="row">' +
+                '<div class="field"><label>الطالب</label><select name="student_id"><option value="">— بدون طالب —</option>' +
+                    state.students.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') +
+                    '</select></div>' +
+                '<div class="field"><label>النوع</label><select name="kind">' + MSG_KINDS.map(function (k) {
+                    return '<option value="' + esc(k) + '">' + esc(k) + '</option>';
+                }).join('') + '</select></div></div>' +
+                '<div class="field"><label>نص الرسالة</label><textarea name="body" rows="3" required></textarea></div>' +
+                '<button class="btn" type="submit">حفظ في السجل</button>' +
+                '</form></div>' : '') +
+            (state.messages.length ? '<h3 class="sub">آخر الرسائل</h3>' +
+                state.messages.map(function (m) {
+                    return '<div class="card"><h4>' + esc(names[m.student_id] || 'بدون طالب') + ' — ' + esc(m.kind) + '</h4>' +
+                        '<div class="meta">' + esc(m.body) + '<br>' + fmtDate(String(m.sent_at).slice(0, 10)) + '</div></div>';
+                }).join('')
+                : '<div class="empty">لسه مفيش رسائل مسجلة.</div>');
+    }
+
+    function viewSupervisors() {
+        return '<h2 class="title">المشرفون</h2>' +
+            '<div class="msg msg--info">الباسوردات مشفّرة ومفيش حد يقدر يشوفها — لا إنت ولا أنا. تقدر تغيّر باسورد أي مشرف من هنا.</div>' +
+            (state.staffList.length ? state.staffList.map(function (s) {
+                const isMe = s.id === state.session.user.id;
+                return '<div class="card"><h4>' + esc(s.full_name || 'بدون اسم') + (s.role === 'owner' ? ' <span class="pill pill--warn">مالك</span>' : '') +
+                    (s.active ? ' <span class="pill pill--ok">مفعّل</span>' : ' <span class="pill pill--off">موقوف</span>') + '</h4>' +
+                    '<div class="meta" dir="ltr" style="text-align:right">' + esc(s.phone || '—') + '</div>' +
+                    (isMe ? '' :
+                        '<div class="row" style="margin-top:10px">' +
+                        '<label class="switch"><input type="checkbox" data-staff-active="' + esc(s.id) + '"' + (s.active ? ' checked' : '') + '> مفعّل</label>' +
+                        '<label class="switch"><input type="checkbox" data-staff-flag="view" data-id="' + esc(s.id) + '"' + (s.can_view ? ' checked' : '') + '> يشوف</label>' +
+                        '<label class="switch"><input type="checkbox" data-staff-flag="register" data-id="' + esc(s.id) + '"' + (s.can_register ? ' checked' : '') + '> يسجل</label>' +
+                        '<label class="switch"><input type="checkbox" data-staff-flag="message" data-id="' + esc(s.id) + '"' + (s.can_message ? ' checked' : '') + '> يبعت رسائل</label>' +
+                        '<button class="btn btn--ghost btn--sm" data-passwd="' + esc(s.id) + '" data-name="' + esc(s.full_name || '') + '">تغيير الباسورد</button>' +
+                        '</div>') +
+                    '</div>';
+            }).join('') : '<div class="empty">مفيش مشرفين غيرك.</div>');
+    }
+
+    /* ---------------- student modal ---------------- */
+
+    function openStudentModal(student) {
+        const s = student || {};
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>' + (student ? 'تعديل بيانات طالب' : 'طالب جديد') + '</h3>' +
+            '<form id="sform">' +
+            '<div class="field"><label>صورة الطالب (تظهر في نص كارت الـ QR)</label>' +
+            '<input type="file" name="photo" accept="image/*" id="photo-input"></div>' +
+            (s.photo_url ? '<div class="meta" style="margin-bottom:8px">في صورة محفوظة للطالب دلوقتي — لو اخترت صورة جديدة هتستبدلها.</div>' : '') +
+            '<div class="field"><label>الاسم</label><input type="text" name="name" value="' + esc(s.name || '') + '" required></div>' +
+            '<div class="field"><label>العنوان</label><input type="text" name="address" value="' + esc(s.address || '') + '"></div>' +
+            '<div class="grid2">' +
+            '<div class="field"><label>موبايل الطالب</label><input type="tel" name="student_phone" dir="ltr" value="' + esc(s.student_phone || '') + '"></div>' +
+            '<div class="field"><label>موبايل ولي الأمر</label><input type="tel" name="parent_phone" dir="ltr" value="' + esc(s.parent_phone || '') + '"></div>' +
+            '</div><div class="grid2">' +
+            '<div class="field"><label>الصف</label><select name="grade">' + GRADES.map(function (g) {
+                return '<option value="' + esc(g) + '"' + (s.grade === g ? ' selected' : '') + '>' + esc(g) + '</option>';
+            }).join('') + '</select></div>' +
+            '<div class="field"><label>الشعبة</label><input type="text" name="track" value="' + esc(s.track || '') + '" placeholder="علمي / أدبي"></div>' +
+            '</div><div class="grid2">' +
+            '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(s.college || '') + '"></div>' +
+            '<div class="field"><label>الفرع</label><select name="branch">' + BRANCHES.map(function (b) {
+                return '<option value="' + esc(b) + '"' + (s.branch === b ? ' selected' : '') + '>' + esc(b) + '</option>';
+            }).join('') + '</select></div>' +
+            '</div><div class="grid2">' +
+            '<div class="field"><label>الأيام</label><select name="days">' + DAY_GROUPS.map(function (d) {
+                return '<option value="' + esc(d) + '"' + (s.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
+            }).join('') + '</select></div>' +
+            '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((s.slot_time || '').slice(0, 5)) + '"></div>' +
+            '</div><div class="grid2">' +
+            '<div class="field"><label>المصروفات (جنيه)</label><input type="number" name="fees_amount" step="1" min="0" value="' + esc(s.fees_amount != null ? s.fees_amount : 300) + '"></div>' +
+            '<div class="field"><label>حالة المصروفات</label><select name="fees_status">' +
+                '<option value="متأخر"' + (s.fees_status !== 'مدفوع' ? ' selected' : '') + '>متأخر</option>' +
+                '<option value="مدفوع"' + (s.fees_status === 'مدفوع' ? ' selected' : '') + '>مدفوع</option>' +
+            '</select></div>' +
+            '</div>' +
+            '<div class="actions"><button class="btn" type="submit">حفظ</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div>' +
+            '</form></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+        wrap.querySelector('#sform').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(ev.target);
+            const payload = {
+                name: String(fd.get('name') || '').trim(),
+                address: String(fd.get('address') || '').trim() || null,
+                student_phone: String(fd.get('student_phone') || '').trim() || null,
+                parent_phone: String(fd.get('parent_phone') || '').trim() || null,
+                grade: String(fd.get('grade') || ''),
+                track: String(fd.get('track') || '').trim() || null,
+                college: String(fd.get('college') || '').trim() || null,
+                branch: String(fd.get('branch') || ''),
+                days: String(fd.get('days') || ''),
+                slot_time: String(fd.get('slot_time') || '') || null,
+                fees_amount: Number(fd.get('fees_amount') || 0),
+                fees_status: String(fd.get('fees_status') || 'متأخر'),
+            };
+            try {
+                const fileInput = wrap.querySelector('#photo-input');
+                const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+                let savedId = student ? student.id : null;
+                if (student) {
+                    const { error } = await sb.from('students').update(payload).eq('id', student.id);
+                    if (error) throw error;
+                } else {
+                    payload.created_by = state.session.user.id;
+                    const { data, error } = await sb.from('students').insert(payload).select('id').single();
+                    if (error) throw error;
+                    savedId = data.id;
+                }
+                if (file && savedId) {
+                    const url = await uploadPhoto(file, savedId);
+                    const { error: photoError } = await sb.from('students').update({ photo_url: url }).eq('id', savedId);
+                    if (photoError) throw photoError;
+                }
+                flash('ok', student ? 'تم تعديل بيانات الطالب.' : 'تم إضافة الطالب.');
+                wrap.remove();
+                await fetchStudents();
+                await loadView();
+            } catch (error) {
+                alert(errText(error));
+            }
+        });
+    }
+
+    /* ---------------- password modal ---------------- */
+
+    function openPasswordModal(id, name) {
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>تغيير باسورد: ' + esc(name) + '</h3>' +
+            '<form id="pform"><div class="field"><label>الباسورد الجديد</label><input type="text" name="password" dir="ltr" minlength="8" required></div>' +
+            '<div class="msg msg--info">اكتب باسورد من ٨ حروف على الأقل، وابعته للمشرف بنفسك — إحنا مش بنشوفه ولا بنخزنه.</div>' +
+            '<div class="actions"><button class="btn" type="submit">تغيير</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div>' +
+            '</form></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+        wrap.querySelector('#pform').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const pw = String(new FormData(ev.target).get('password') || '');
+            try {
+                const { error } = await sb.rpc('owner_set_staff_password', { target: id, new_password: pw });
+                if (error) throw error;
+                wrap.remove();
+                flash('ok', 'تم تغيير الباسورد. ابعته للمشرف.');
+                await loadView();
+            } catch (error) {
+                alert(errText(error));
+            }
+        });
+    }
+
+    function waPhone(p) {
+        let d = String(p || '').replace(/\D/g, '');
+        if (d.startsWith('00')) d = d.slice(2);
+        if (d.startsWith('0')) d = '20' + d.slice(1);
+        return d;
+    }
+
+    function openAbsenceModal() {
+        const rows = state.attendance.filter(function (a) {
+            return a.status === 'absent' && a.session_title === state.sessionTitle && a.session_date === state.sessionDate;
+        });
+        const list = rows.map(function (a) { return state.students.find(function (s) { return s.id === a.student_id; }); }).filter(Boolean);
+        const tpl = 'السلام عليكم ورحمة الله. نحيطكم علمًا بأن الطالب/ة {الاسم} تغيّب عن حصة ' + state.sessionTitle + ' يوم ' + fmtDate(state.sessionDate) + '. — الأستاذ محمد المدخوم';
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>رسائل الغائبين النهاردة</h3>' +
+            '<div class="field"><label>نص الرسالة ({الاسم} بيتبدل باسم الطالب)</label><textarea id="abs-body" rows="4" style="width:100%">' + esc(tpl) + '</textarea></div>' +
+            '<div id="abs-list">' + (list.length ? list.map(function (s) {
+                return '<div class="card" data-sid="' + esc(s.id) + '"><b>' + esc(s.name) + '</b>' +
+                    '<div class="meta" dir="ltr" style="text-align:right">' + esc(s.parent_phone || 'مفيش رقم ولي أمر') + '</div>' +
+                    (s.parent_phone ? '<div class="actions"><button class="btn btn--sm" data-send="' + esc(s.id) + '">ابعت</button> ' +
+                    '<button class="btn btn--ghost btn--sm" data-done="' + esc(s.id) + '">تم الإرسال</button></div>' : '') + '</div>';
+            }).join('') : '<div class="empty">مفيش غايبين متسجلين للحصة دي.</div>') + '</div>' +
+            '<div class="actions"><button class="btn btn--ghost" type="button" data-close>قفل</button></div></div>';
+        document.body.appendChild(wrap);
+        function bodyFor(s) { return wrap.querySelector('#abs-body').value.split('{الاسم}').join(s.name); }
+        wrap.addEventListener('click', async function (ev) {
+            const t = ev.target;
+            if (t === wrap || t.hasAttribute('data-close')) { wrap.remove(); return; }
+            const sendId = t.getAttribute && t.getAttribute('data-send');
+            const doneId = t.getAttribute && t.getAttribute('data-done');
+            if (sendId) {
+                const s = state.students.find(function (x) { return x.id === sendId; });
+                window.open('https://wa.me/' + waPhone(s.parent_phone) + '?text=' + encodeURIComponent(bodyFor(s)), '_blank', 'noopener');
+            }
+            if (doneId) {
+                const s = state.students.find(function (x) { return x.id === doneId; });
+                const { error } = await sb.from('message_log').insert({ student_id: s.id, kind: 'غياب', body: bodyFor(s), sent_by: state.session.user.id });
+                if (error) { alert(errText(error)); return; }
+                t.disabled = true; t.textContent = 'اتسجل ✓';
+            }
+        });
+    }
+
+    /* ---------------- events ---------------- */
+
+    function bind() {
+        app.querySelectorAll('[data-nav]').forEach(function (btn) {
+            btn.addEventListener('click', function () { state.view = btn.getAttribute('data-nav'); renderShell(); });
+        });
+        const logout = app.querySelector('[data-act="logout"]');
+        if (logout) logout.addEventListener('click', signOut);
+        const mode = app.querySelector('[data-act="login-mode"]');
+        if (mode) mode.addEventListener('click', function () {
+            state.loginMode = mode.getAttribute('data-mode');
+            renderLogin(state.loginMode);
+        });
+        const newStudent = app.querySelector('[data-act="new-student"]');
+        if (newStudent) newStudent.addEventListener('click', function () { openStudentModal(null); });
+
+        app.querySelectorAll('[data-edit]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const id = btn.getAttribute('data-edit');
+                const student = state.students.find(function (s) { return s.id === id; });
+                if (student) openStudentModal(student);
+            });
+        });
+        app.querySelectorAll('[data-del]').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+                const id = btn.getAttribute('data-del');
+                if (!confirm('متأكد إنك عايز تحذف الطالب ده؟')) return;
+                const { error } = await sb.from('students').delete().eq('id', id);
+                if (error) { alert(errText(error)); return; }
+                flash('ok', 'تم حذف الطالب.');
+                await fetchStudents();
+                await loadView();
+            });
+        });
+        app.querySelectorAll('[data-filter]').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+                if (sel.getAttribute('data-filter') === 'branch') state.filterBranch = sel.value;
+                else state.filterDays = sel.value;
+                loadView();
+            });
+        });
+        const attDate = document.getElementById('att-date');
+        if (attDate) attDate.addEventListener('change', async function () {
+            state.sessionDate = attDate.value || todayISO();
+            await fetchAttendance();
+            await loadView();
+        });
+        const attTitle = document.getElementById('att-title');
+        if (attTitle) attTitle.addEventListener('change', async function () {
+            state.sessionTitle = attTitle.value.trim() || 'حصة';
+            await fetchAttendance();
+            await loadView();
+        });
+        app.querySelectorAll('[data-att]').forEach(function (sel) {
+            sel.addEventListener('change', async function () {
+                const studentId = sel.getAttribute('data-att');
+                const status = sel.value;
+                if (!status) return;
+                const row = {
+                    student_id: studentId,
+                    session_title: state.sessionTitle,
+                    session_date: state.sessionDate,
+                    status: status,
+                    recorded_by: state.session.user.id,
+                };
+                const { error } = await sb.from('attendance')
+                    .upsert(row, { onConflict: 'student_id,session_date,session_title' });
+                if (error) { alert(errText(error)); return; }
+                await fetchAttendance();
+                flash('ok', 'تم تسجيل الحضور.');
+                await loadView();
+            });
+        });
+        app.querySelectorAll('[data-fee]').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+                const id = btn.getAttribute('data-fee');
+                const status = btn.getAttribute('data-status');
+                const patch = { fees_status: status, fees_paid_on: status === 'مدفوع' ? todayISO() : null };
+                const { error } = await sb.from('students').update(patch).eq('id', id);
+                if (error) { alert(errText(error)); return; }
+                flash('ok', status === 'مدفوع' ? 'تم تسجيل الدفع.' : 'تم تحويل الحالة لمتأخر.');
+                await fetchStudents();
+                await loadView();
+            });
+        });
+        const gradeForm = document.getElementById('gradeform');
+        if (gradeForm) gradeForm.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(gradeForm);
+            const payload = {
+                student_id: String(fd.get('student_id') || ''),
+                kind: String(fd.get('kind') || 'تسميع'),
+                label: String(fd.get('label') || '').trim(),
+                score: Number(fd.get('score') || 0),
+                max_score: Number(fd.get('max_score') || 20),
+                graded_on: String(fd.get('graded_on') || todayISO()),
+                recorded_by: state.session.user.id,
+            };
+            const { error } = await sb.from('grades').insert(payload);
+            if (error) { alert(errText(error)); return; }
+            flash('ok', 'تم حفظ الدرجة.');
+            await fetchGrades();
+            await loadView();
+        });
+        const msgForm = document.getElementById('msgform');
+        if (msgForm) msgForm.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(msgForm);
+            const payload = {
+                student_id: String(fd.get('student_id') || '') || null,
+                kind: String(fd.get('kind') || 'عامة'),
+                body: String(fd.get('body') || '').trim(),
+                sent_by: state.session.user.id,
+            };
+            const { error } = await sb.from('message_log').insert(payload);
+            if (error) { alert(errText(error)); return; }
+            flash('ok', 'تم حفظ الرسالة في السجل.');
+            await fetchMessages();
+            await loadView();
+        });
+        app.querySelectorAll('[data-staff-active]').forEach(function (box) {
+            box.addEventListener('change', async function () {
+                const id = box.getAttribute('data-staff-active');
+                const { error } = await sb.from('staff').update({ active: box.checked }).eq('id', id);
+                if (error) { alert(errText(error)); box.checked = !box.checked; return; }
+                flash('ok', box.checked ? 'تم تفعيل المشرف.' : 'تم إيقاف المشرف.');
+                await fetchStaffList();
+                await loadView();
+            });
+        });
+        app.querySelectorAll('[data-staff-flag]').forEach(function (box) {
+            box.addEventListener('change', async function () {
+                const id = box.getAttribute('data-id');
+                const flag = 'can_' + box.getAttribute('data-staff-flag');
+                const patch = {};
+                patch[flag] = box.checked;
+                const { error } = await sb.from('staff').update(patch).eq('id', id);
+                if (error) { alert(errText(error)); box.checked = !box.checked; return; }
+                await fetchStaffList();
+            });
+        });
+        app.querySelectorAll('[data-passwd]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                openPasswordModal(btn.getAttribute('data-passwd'), btn.getAttribute('data-name'));
+            });
+        });
+        const printAll = app.querySelector('[data-act="print-all"]');
+        if (printAll) printAll.addEventListener('click', function () { printStudents(filteredStudents()); });
+        app.querySelectorAll('[data-printone]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const student = state.students.find(function (s) { return s.id === btn.getAttribute('data-printone'); });
+                if (student) printStudents([student]);
+            });
+        });
+        const camStart = app.querySelector('[data-act="cam-start"]');
+        if (camStart) camStart.addEventListener('click', startCamera);
+        const camStop = app.querySelector('[data-act="cam-stop"]');
+        if (camStop) camStop.addEventListener('click', stopCamera);
+        const scanForm = document.getElementById('scanform');
+        if (scanForm) scanForm.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(scanForm);
+            try {
+                await markStudent(String(fd.get('student_id') || ''), String(fd.get('status') || 'present'));
+                scanStatus('ok', 'تم التسجيل.');
+                await paintScanSummary();
+            } catch (error) { scanStatus('err', errText(error)); }
+        });
+        const restAbsent = app.querySelector('[data-act="mark-rest-absent"]');
+        if (restAbsent) restAbsent.addEventListener('click', markRestAbsent);
+        const absMsgs = app.querySelector('[data-act="absence-msgs"]');
+        if (absMsgs) absMsgs.addEventListener('click', openAbsenceModal);
+        const scanTitle = document.getElementById('scan-title');
+        if (scanTitle) scanTitle.addEventListener('change', async function () {
+            state.sessionTitle = scanTitle.value.trim() || 'حصة';
+            await paintScanSummary();
+        });
+        const scanDate = document.getElementById('scan-date');
+        if (scanDate) scanDate.addEventListener('change', async function () {
+            state.sessionDate = scanDate.value || todayISO();
+            await paintScanSummary();
+        });
+    }
+
+    /* ---------------- QR cards ---------------- */
+
+    const CARD_W = 620;
+    const CARD_H = 960;
+    const QR_BOX = 620;
+
+    function logoSource() {
+        const link = document.querySelector('link[rel="icon"]');
+        return link ? link.getAttribute('href') : '';
+    }
+
+    function loadImage(src) {
+        return new Promise(function (resolve) {
+            if (!src) return resolve(null);
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function () { resolve(img); };
+            img.onerror = function () { resolve(null); };
+            img.src = src;
+        });
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    async function drawCard(canvas, student) {
+        const ctx = canvas.getContext('2d');
+        const photo = await loadImage(TEACHER_PHOTO);
+        const logo = await loadImage(BRAND_LOGO);
+        const pr = 56;
+        const footTop = QR_BOX;
+        const pcy = footTop + 26 + pr;
+        const lw = 236;
+        const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
+        const logoY = pcy + pr + 26;
+        const nameY = logoY + lh + 22;
+        const gradeY = nameY + 42;
+        const cardH = gradeY + 48;
+        canvas.width = CARD_W;
+        canvas.height = cardH;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, CARD_W, cardH);
+
+        let qr = null;
+        try {
+            qr = window.qrcode(0, 'H');
+            qr.addData('USTAZ|' + student.id);
+            qr.make();
+        } catch (error) {
+            return 'مش قادر أولّد الكود';
+        }
+        const count = qr.getModuleCount();
+        const quiet = 4;
+        const cell = Math.floor(QR_BOX / (count + quiet * 2));
+        const total = cell * (count + quiet * 2);
+        const off = Math.floor((QR_BOX - total) / 2);
+        ctx.fillStyle = '#0d0d0d';
+        for (let r = 0; r < count; r++) {
+            for (let c = 0; c < count; c++) {
+                if (qr.isDark(r, c)) ctx.fillRect(off + (c + quiet) * cell, off + (r + quiet) * cell, cell, cell);
+            }
+        }
+
+        const psize = Math.round(total * ((window.__PHOTO_SCALE != null) ? window.__PHOTO_SCALE : 0.22));
+        const shiftX = (window.__PHOTO_SHIFT != null) ? window.__PHOTO_SHIFT : 24;
+        const scaleF = (window.__PHOTO_SCALE != null) ? window.__PHOTO_SCALE : 0.22;
+        const px = Math.round((CARD_W - psize) / 2 + shiftX);
+        const py = Math.round((QR_BOX - psize) / 2);
+        const pad = Math.max(6, Math.round(psize * 0.09));
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, px - pad, py - pad, psize + pad * 2, psize + pad * 2, Math.round(psize * 0.18));
+        ctx.fill();
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px + psize / 2, py + psize / 2, psize / 2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        if (photo) {
+            ctx.drawImage(photo, px, py, psize, psize);
+        } else {
+            ctx.fillStyle = '#efe3c8';
+            ctx.fillRect(px, py, psize, psize);
+            ctx.fillStyle = '#7a6a4f';
+            ctx.font = 'bold ' + Math.round(psize * 0.42) + 'px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('م', px + psize / 2, py + psize / 2);
+        }
+        ctx.restore();
+
+        ctx.fillStyle = '#d4af37';
+        ctx.fillRect(CARD_W / 2 - 60, footTop + 8, 120, 3);
+
+        const portrait = photo;
+        if (portrait) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(CARD_W / 2, pcy, pr, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+            ctx.drawImage(portrait, CARD_W / 2 - pr, pcy - pr, pr * 2, pr * 2);
+            ctx.restore();
+        }
+
+        if (logo) {
+            ctx.drawImage(logo, Math.round((CARD_W - lw) / 2), logoY, lw, lh);
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#14100c';
+        ctx.font = 'bold 32px "Geeza Pro", Tahoma, sans-serif';
+        ctx.fillText(String(student.name || '').slice(0, 34), CARD_W / 2, nameY);
+        ctx.fillStyle = '#5b5045';
+        ctx.font = '21px "Geeza Pro", Tahoma, sans-serif';
+        ctx.fillText([student.grade, student.branch].filter(Boolean).join(' — '), CARD_W / 2, gradeY);
+        if (student.photo_url) {
+            const sp = await loadImage(student.photo_url);
+            if (sp) {
+                const r = 26;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(CARD_W - 34, footTop + 40, r, 0, Math.PI * 2);
+                ctx.closePath();
+                ctx.clip();
+                ctx.drawImage(sp, CARD_W - 34 - r, footTop + 40 - r, r * 2, r * 2);
+                ctx.restore();
+            }
+        }
+
+        return selfTest(canvas);
+    }
+
+    function selfTest(canvas) {
+        try {
+            const ctx = canvas.getContext('2d');
+            const img = ctx.getImageData(0, 0, canvas.width, QR_BOX);
+            const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+            if (code && code.data && code.data.indexOf('USTAZ|') === 0) return '';
+            return 'الكود مش مقروء';
+        } catch (error) {
+            return 'تعذر اختبار الكود';
+        }
+    }
+
+    async function paintCards() {
+        const canvases = Array.prototype.slice.call(document.querySelectorAll('canvas[data-card]'));
+        for (const canvas of canvases) {
+            const id = canvas.getAttribute('data-card');
+            const student = state.students.find(function (s) { return s.id === id; });
+            if (!student) continue;
+            const problem = await drawCard(canvas, student);
+            const status = document.querySelector('[data-cardstatus="' + id + '"]');
+            if (status) {
+                if (problem) { status.className = 'pill pill--late'; status.textContent = problem; }
+                else { status.className = 'pill pill--ok'; status.textContent = 'الكود مقروء ✓'; }
+            }
+        }
+    }
+
+    function viewCards() {
+        const list = filteredStudents();
+        return '<h2 class="title">كروت QR</h2>' + filterBar() +
+            '<div class="row no-print" style="margin-bottom:12px">' +
+            '<button class="btn" data-act="print-all">طباعة ورقة فيها كل الطلبة (' + list.length + ')</button>' +
+            '</div>' +
+            '<div class="msg msg--info no-print">كل كارت فيه QR بمستوى تصحيح أخطاء عالي (H) وفي نصه صورة الطالب واللوجو تحت الكود — والمنصة بتتأكد إن الكود بيتقرأ بعد تركيب الصورة.</div>' +
+            (list.length ? '<div class="cardgrid">' + list.map(function (s) {
+                return '<div class="carditem">' +
+                    '<canvas data-card="' + esc(s.id) + '" width="' + CARD_W + '" height="' + CARD_H + '"></canvas>' +
+                    '<div class="row" style="justify-content:space-between;margin-top:6px">' +
+                    '<span class="pill pill--off" data-cardstatus="' + esc(s.id) + '">…</span>' +
+                    '<button class="btn btn--ghost btn--sm no-print" data-printone="' + esc(s.id) + '">طباعة</button>' +
+                    '</div></div>';
+            }).join('') + '</div>'
+                : '<div class="empty">مفيش طلاب في الفلتر ده.</div>');
+    }
+
+    async function printStudents(students) {
+        if (!students.length) return;
+        const area = document.createElement('div');
+        area.className = 'print-area';
+        document.body.appendChild(area);
+        for (const s of students) {
+            const canvas = document.createElement('canvas');
+            await drawCard(canvas, s);
+            const img = document.createElement('img');
+            img.src = canvas.toDataURL('image/png');
+            const wrap = document.createElement('div');
+            wrap.className = 'card-print';
+            wrap.appendChild(img);
+            area.appendChild(wrap);
+        }
+        document.body.classList.add('printing');
+        window.print();
+        setTimeout(function () { document.body.classList.remove('printing'); area.remove(); }, 800);
+    }
+
+    /* ---------------- camera scan ---------------- */
+
+    let scanStream = null;
+    let scanRAF = null;
+    let scanLast = { text: '', at: 0 };
+
+    function scanStatus(kind, text) {
+        const el = document.getElementById('scan-status');
+        if (!el) return;
+        el.className = 'msg msg--' + (kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : 'info');
+        el.textContent = text;
+    }
+
+    function viewScan() {
+        return '<h2 class="title">مسح الحضور بالكاميرا</h2>' +
+            '<div class="row" style="margin-bottom:12px">' +
+            '<div class="field"><label>اسم الحصة</label><input type="text" id="scan-title" value="' + esc(state.sessionTitle) + '"></div>' +
+            '<div class="field"><label>التاريخ</label><input type="date" id="scan-date" value="' + esc(state.sessionDate) + '"></div>' +
+            '</div>' +
+            '<div class="card no-print">' +
+            '<video id="scan-video" playsinline muted></video>' +
+            '<div class="row" style="margin-top:10px">' +
+            '<button class="btn" data-act="cam-start">افتح الكاميرا</button>' +
+            '<button class="btn btn--ghost" data-act="cam-stop">قفل الكاميرا</button>' +
+            '</div>' +
+            '<div id="scan-status" class="msg msg--info">جاهز للمسح — اضغط «افتح الكاميرا» وقرّب كارت الطالب.</div>' +
+            '</div>' +
+            '<div class="card"><h4>تسجيل يدوي</h4><form id="scanform" class="row">' +
+            '<div class="field"><label>الطالب</label><select name="student_id">' +
+            state.students.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') +
+            '</select></div>' +
+            '<div class="field"><label>الحالة</label><select name="status"><option value="present">حاضر</option><option value="absent">غايب</option></select></div>' +
+            '<button class="btn" type="submit">تسجيل</button></form></div>' +
+            '<div class="card"><h4>ملخص الحصة</h4><div id="scan-summary"></div>' +
+            '<button class="btn btn--ghost btn--sm" data-act="mark-rest-absent" style="margin-top:8px">تسجيل الغياب للباقي</button> ' +
+            '<button class="btn btn--sm" data-act="absence-msgs" style="margin-top:8px">رسائل الغائبين النهاردة</button></div>';
+    }
+
+    async function paintScanSummary() {
+        const box = document.getElementById('scan-summary');
+        if (!box) return;
+        try { await fetchAttendance(); } catch (error) { box.textContent = errText(error); return; }
+        const mine = state.attendance.filter(function (a) { return a.session_title === state.sessionTitle; });
+        const present = mine.filter(function (a) { return a.status === 'present'; }).length;
+        const absent = mine.filter(function (a) { return a.status === 'absent'; }).length;
+        const total = state.students.length;
+        box.innerHTML = '<div class="stats" style="margin:0">' +
+            '<div class="stat"><div class="n">' + present + '</div><div class="l">حاضر</div></div>' +
+            '<div class="stat"><div class="n">' + absent + '</div><div class="l">غايب</div></div>' +
+            '<div class="stat"><div class="n">' + Math.max(0, total - present - absent) + '</div><div class="l">لسه متسجلش</div></div>' +
+            '</div><div class="meta" style="margin-top:8px">' + esc(state.sessionTitle) + ' — ' + fmtDate(state.sessionDate) + '</div>';
+    }
+
+    async function markStudent(studentId, status) {
+        const row = {
+            student_id: studentId,
+            session_title: state.sessionTitle,
+            session_date: state.sessionDate,
+            status: status,
+            recorded_by: state.session.user.id,
+        };
+        if (!netOnline()) {
+            queueRow(row);
+            applyLocal(row, true);
+            return;
+        }
+        try {
+            const { error } = await sb.from('attendance').upsert(row, { onConflict: 'student_id,session_date,session_title' });
+            if (error) throw error;
+            applyLocal(row, false);
+        } catch (error) {
+            const msg = String((error && (error.message || error.hint)) || '');
+            if (!netOnline() || /fetch|network|Failed|timeout/i.test(msg)) {
+                queueRow(row);
+                applyLocal(row, true);
+                return;
+            }
+            throw error;
+        }
+    }
+
+    async function handleScan(text) {
+        const now = Date.now();
+        if (text === scanLast.text && now - scanLast.at < 3000) return;
+        scanLast = { text: text, at: now };
+        const parts = String(text).split('|');
+        const id = parts.length > 1 ? parts[1].trim() : String(text).trim();
+        const student = state.students.find(function (s) { return s.id === id; });
+        if (!student) { scanStatus('err', 'الكود ده مش تابع لطالب في المنصة.'); return; }
+        try {
+            await markStudent(student.id, 'present');
+            scanStatus('ok', 'تم تسجيل حضور: ' + student.name);
+            await paintScanSummary();
+        } catch (error) {
+            scanStatus('err', errText(error));
+        }
+    }
+
+    async function startCamera() {
+        const video = document.getElementById('scan-video');
+        if (!video) return;
+        try {
+            scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        } catch (error) {
+            scanStatus('err', 'مش قادر أفتح الكاميرا: ' + (error && error.message ? error.message : '') + ' — استخدم التسجيل اليدوي.');
+            return;
+        }
+        video.srcObject = scanStream;
+        video.classList.add('on');
+        try { await video.play(); } catch (error) { /* ignore */ }
+        scanStatus('info', 'الكاميرا شغالة — قرّب كارت الطالب من الكاميرا.');
+        const canvas = document.createElement('canvas');
+        const tick = function () {
+            if (!scanStream) return;
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                try {
+                    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+                    if (code && code.data) handleScan(code.data);
+                } catch (error) { /* keep scanning */ }
+            }
+            scanRAF = requestAnimationFrame(tick);
+        };
+        tick();
+    }
+
+    function stopCamera() {
+        if (scanRAF) { cancelAnimationFrame(scanRAF); scanRAF = null; }
+        if (scanStream) {
+            scanStream.getTracks().forEach(function (t) { t.stop(); });
+            scanStream = null;
+        }
+        const video = document.getElementById('scan-video');
+        if (video) { video.classList.remove('on'); video.srcObject = null; }
+        scanStatus('info', 'الكاميرا مقفولة.');
+    }
+
+    async function markRestAbsent() {
+        const marked = {};
+        state.attendance.filter(function (a) { return a.session_title === state.sessionTitle; })
+            .forEach(function (a) { marked[a.student_id] = true; });
+        const rest = state.students.filter(function (s) { return !marked[s.id]; });
+        if (!rest.length) { scanStatus('ok', 'كل الطلبة متسجلين خلاص.'); return; }
+        if (!confirm('تسجيل غياب ' + rest.length + ' طالب مش متسجلين؟')) return;
+        try {
+            for (const s of rest) await markStudent(s.id, 'absent');
+            scanStatus('ok', 'تم تسجيل غياب ' + rest.length + ' طالب.');
+            await paintScanSummary();
+        } catch (error) {
+            scanStatus('err', errText(error));
+        }
+    }
+
+    /* ---------------- وضع الأوفلاين للحضور ---------------- */
+
+    const QUEUE_KEY = 'ustaz_attendance_queue';
+
+    function netOnline() { return navigator.onLine !== false; }
+
+    function readQueue() {
+        try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') || []; } catch (error) { return []; }
+    }
+
+    function writeQueue(rows) {
+        try { localStorage.setItem(QUEUE_KEY, JSON.stringify(rows)); } catch (error) { /* المخزن ممتلئ */ }
+        paintOfflineBar();
+    }
+
+    function queueKey(row) { return row.student_id + '|' + row.session_date + '|' + row.session_title; }
+
+    function queueRow(row) {
+        const rows = readQueue();
+        const k = queueKey(row);
+        const idx = rows.findIndex(function (r) { return queueKey(r) === k; });
+        if (idx >= 0) rows[idx] = row; else rows.push(row);
+        writeQueue(rows);
+    }
+
+    function applyLocal(row, pending) {
+        const k = queueKey(row);
+        const idx = state.attendance.findIndex(function (a) { return queueKey(a) === k; });
+        const copy = Object.assign({}, row, { pending: !!pending });
+        if (idx >= 0) state.attendance[idx] = copy; else state.attendance.push(copy);
+    }
+
+    function paintOfflineBar(message, ok) {
+        const rows = readQueue();
+        let bar = document.getElementById('offline-bar');
+        if (!rows.length && netOnline() && !message) { if (bar) bar.remove(); return; }
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'offline-bar';
+            document.body.appendChild(bar);
+        }
+        if (message) {
+            bar.className = 'offline-bar offline-bar--ok';
+            bar.textContent = message;
+            clearTimeout(paintOfflineBar.timer);
+            paintOfflineBar.timer = setTimeout(function () { paintOfflineBar(); }, 3000);
+            return;
+        }
+        const n = rows.length;
+        bar.className = netOnline() ? 'offline-bar offline-bar--pending' : 'offline-bar offline-bar--off';
+        bar.innerHTML = (netOnline() ? 'فيه ' + n + ' سجل حضور مستني الرفع' : 'أوفلاين — فيه ' + n + ' سجلات مستنية الرفع');
+        if (netOnline() && n) {
+            const btn = document.createElement('button');
+            btn.className = 'btn btn--sm offline-bar__btn';
+            btn.type = 'button';
+            btn.textContent = 'زامن دلوقتي';
+            btn.onclick = function () { syncQueue(false); };
+            bar.appendChild(btn);
+        }
+    }
+
+    let syncing = false;
+    async function syncQueue(silent) {
+        if (syncing || !netOnline()) { paintOfflineBar(); return; }
+        const rows = readQueue();
+        if (!rows.length) { paintOfflineBar(); return; }
+        syncing = true;
+        const left = rows.slice();
+        let done = 0;
+        for (const row of rows) {
+            const payload = {
+                student_id: row.student_id,
+                session_title: row.session_title,
+                session_date: row.session_date,
+                status: row.status,
+                recorded_by: row.recorded_by,
+            };
+            const { error } = await sb.from('attendance').upsert(payload, { onConflict: 'student_id,session_date,session_title' });
+            if (error) break;
+            left.shift();
+            done += 1;
+            left.forEach(function () {});
+            writeQueue(left);
+        }
+        syncing = false;
+        writeQueue(left);
+        if (done && !left.length) {
+            state.attendance = state.attendance.map(function (a) { return Object.assign({}, a, { pending: false }); });
+            paintOfflineBar('تم رفع كل السجلات ✓', true);
+            if (state.view === 'attendance' || state.view === 'scan') render();
+        } else if (done && !silent) {
+            paintOfflineBar();
+        }
+    }
+
+    /* ---------------- photo upload ---------------- */
+
+    function shrinkImage(file) {
+        return new Promise(function (resolve, reject) {
+            const reader = new FileReader();
+            reader.onload = function () {
+                const img = new Image();
+                img.onload = function () {
+                    const max = 600;
+                    const scale = Math.min(1, max / Math.max(img.width, img.height));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(img.width * scale);
+                    canvas.height = Math.round(img.height * scale);
+                    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                    canvas.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error('compress')); }, 'image/jpeg', 0.82);
+                };
+                img.onerror = reject;
+                img.src = String(reader.result);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function uploadPhoto(file, studentId) {
+        const blob = await shrinkImage(file);
+        const path = studentId + '-' + Date.now() + '.jpg';
+        const { error } = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+        if (error) throw error;
+        const pub = sb.storage.from('photos').getPublicUrl(path);
+        return pub.data.publicUrl;
+    }
+
+    boot();
+})();
