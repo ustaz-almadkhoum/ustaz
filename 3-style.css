@@ -182,8 +182,8 @@ td.actions { white-space: nowrap; }
 
 /* ---------- QR cards ---------- */
 .cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-.carditem { border: 1px solid var(--hair); border-radius: 14px; padding: 8px; background: #fff; }
-.carditem canvas { width: 100%; height: auto; display: block; border-radius: 10px; }
+.carditem { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.carditem canvas { width: 100%; height: auto; display: block; border-radius: 0; box-shadow: 0 8px 22px rgba(0,0,0,.20); }
 
 #scan-video { width: 100%; max-width: 460px; border-radius: 12px; background: #000; display: none; }
 #scan-video.on { display: block; }
@@ -227,7 +227,7 @@ select option { color: #14100c; background: #fdf8ef; }
 .btn--dark { background: var(--black); border: 1px solid var(--hair); }
 .btn--danger { background: transparent; color: #ff9a92; border-color: rgba(255,154,146,.5); }
 .linkbtn { color: var(--gold); }
-.stat, .card, .tablewrap, .carditem { background: var(--panel); border-color: var(--hair); }
+.stat, .card, .tablewrap { background: var(--panel); border-color: var(--hair); }
 .stat .n { color: var(--gold); }
 .nav { border-bottom-color: var(--hair); }
 .nav button { background: transparent; border: 0; border-radius: 0; color: var(--ink2); padding: 10px 12px; }
