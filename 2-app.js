@@ -102,6 +102,48 @@
 
     function flash(kind, text) { state.flash = { kind: kind, text: text }; }
 
+    /* ---------------- ألوان الصفحة (محفوظة على الجهاز بس) ---------------- */
+    const THEMES = [
+        { id: 'default', name: 'أحمر وذهبي', c1: '#c8102e', c2: '#d4af37' },
+        { id: 'emerald', name: 'أخضر', c1: '#137a4b', c2: '#c9a227' },
+        { id: 'navy', name: 'أزرق', c1: '#1b4f8f', c2: '#7fb3e0' },
+        { id: 'violet', name: 'بنفسجي', c1: '#6b3fa0', c2: '#c8a2e8' },
+        { id: 'sunset', name: 'برتقالي', c1: '#b5471f', c2: '#e0a03a' },
+    ];
+    let themeOpen = false;
+
+    function themeSaved() {
+        try { return localStorage.getItem('ustaz_theme') || 'default'; } catch (e) { return 'default'; }
+    }
+
+    function themeApply(id) {
+        const ok = THEMES.some(function (t) { return t.id === id; }) ? id : 'default';
+        if (ok === 'default') document.documentElement.removeAttribute('data-theme');
+        else document.documentElement.setAttribute('data-theme', ok);
+        try { localStorage.setItem('ustaz_theme', ok); } catch (e) { /* المتصفح بيمنع التخزين */ }
+        themeOpen = false;
+    }
+
+    function themeRowHtml() {
+        const cur = themeSaved();
+        const sw = THEMES.map(function (t) {
+            return '<button class="swatch' + (t.id === cur ? ' is-on' : '') + '" type="button" data-theme-pick="' + t.id + '"' +
+                ' aria-label="' + esc(t.name) + '" title="' + esc(t.name) + '">' +
+                '<span style="background:' + t.c1 + '"></span><span style="background:' + t.c2 + '"></span></button>';
+        }).join('');
+        return '<div class="theme-row">' +
+            '<button class="theme-btn" type="button" data-theme-btn aria-expanded="' + (themeOpen ? 'true' : 'false') + '">' +
+                '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+                    '<circle cx="12" cy="12" r="9" fill="none" stroke="#fdf8ef" stroke-width="1.8"/>' +
+                    '<circle cx="9" cy="9" r="1.7" fill="#c8102e"/><circle cx="15" cy="9" r="1.7" fill="#d4af37"/>' +
+                    '<circle cx="8.6" cy="14.4" r="1.7" fill="#1c7a4a"/><circle cx="15.4" cy="14.4" r="1.7" fill="#1b4f8f"/>' +
+                '</svg>' +
+                '<span>لون الصفحة</span>' +
+            '</button>' +
+            (themeOpen ? '<div class="swatches">' + sw + '</div>' : '') +
+        '</div>';
+    }
+
     function drawFlash() {
         if (!state.flash) return '';
         const f = state.flash;
@@ -127,6 +169,7 @@
     /* ---------------- auth ---------------- */
 
     async function boot() {
+        themeApply(themeSaved());
         render();
         let session = null;
         try {
@@ -373,6 +416,7 @@
         app.innerHTML = '<div class="login" style="max-width:560px">' + drawFlash() +
             '<h1>' + esc(st.name || '') + '</h1>' +
             '<p class="lead">' + esc([st.grade, st.branch].filter(Boolean).join(' — ')) + '</p>' +
+            themeRowHtml() +
             '<h3 class="sub">المحتوى</h3>' +
             contentTilesHtml() +
             '<div class="stats"><div class="stat"><div class="n">' + att.filter(function (a) { return a.status === 'present'; }).length + '</div><div class="l">حضور</div></div>' +
@@ -393,7 +437,7 @@
 
     function renderPending() {
         app.innerHTML = '<div class="login">' +
-            '<h1>حسابك مستني تفعيل</h1>' +
+            '<h1>حسابك مستني تفعيل</h1>' + themeRowHtml() +
             '<p class="lead">يا ' + esc(state.staff.full_name || '') + '، حسابك اتسجل بنجاح.<br>' +
             'الأستاذ محمد لسه ما فعّلوش. أول ما يفعّلك هتقدر تدخل وتشوف الطلاب والحضور والدرجات.</p>' +
             '<button class="btn btn--ghost btn--full" data-act="logout">خروج</button>' +
@@ -438,7 +482,7 @@
             body = '<p class="lead">اختار نوع الدخول.</p>';
         }
         app.innerHTML = '<div class="login">' + flashHtml +
-            '<h1>دخول المنصة</h1>' + picker + body + '</div>';
+            '<h1>دخول المنصة</h1>' + themeRowHtml() + picker + body + '</div>';
         bind();
         app.querySelectorAll('[data-act="pick-role"]').forEach(function (btn) {
             btn.addEventListener('click', function () { state.loginRole = btn.getAttribute('data-role'); state.loginMode = 'login'; renderLogin(); });
@@ -509,6 +553,7 @@
                 '<div class="who"><b>' + esc(state.staff.full_name || state.session.user.email) + '</b><br>' + roleLabel + '</div>' +
                 '<button class="btn btn--ghost btn--sm" data-act="logout">خروج</button>' +
             '</div>' +
+            themeRowHtml() +
             '<div class="nav">' + items.map(function (i) {
                 return '<button data-nav="' + i.id + '"' + (state.view === i.id ? ' aria-current="page"' : '') + '>' + i.label + '</button>';
             }).join('') + '</div>' +
@@ -937,6 +982,11 @@
     function bind() {
         app.querySelectorAll('[data-nav]').forEach(function (btn) {
             btn.addEventListener('click', function () { state.view = btn.getAttribute('data-nav'); renderShell(); });
+        });
+        const themeBtn = app.querySelector('[data-theme-btn]');
+        if (themeBtn) themeBtn.addEventListener('click', function () { themeOpen = !themeOpen; render(); });
+        app.querySelectorAll('[data-theme-pick]').forEach(function (b) {
+            b.addEventListener('click', function () { themeApply(b.getAttribute('data-theme-pick')); render(); });
         });
         const logout = app.querySelector('[data-act="logout"]');
         if (logout) logout.addEventListener('click', signOut);
