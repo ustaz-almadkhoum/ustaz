@@ -1022,6 +1022,10 @@
                 const key = String(btn.getAttribute('data-content') || '');
                 contentOpen = (contentOpen === key) ? null : key;
                 render();
+                setTimeout(function () {
+                    const box = app.querySelector('.branches');
+                    if (box && contentOpen) { try { box.scrollIntoView({ block: 'center' }); } catch (e) {} }
+                }, 80);
             });
         });
         app.querySelectorAll('[data-branch]').forEach(function (btn) {
