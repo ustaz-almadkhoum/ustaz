@@ -1388,7 +1388,13 @@
         ctx.closePath();
         ctx.clip();
         if (photo) {
-            ctx.drawImage(photo, pcx - psize / 2, pcy - psize / 2, psize, psize);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(pcx - psize / 2, pcy - psize / 2, psize, psize);
+            const sd = photo.width * 0.94, scx = photo.width * 0.34, scy = photo.height * 0.52;
+            const k = psize / sd;
+            ctx.drawImage(photo, 0, 0, photo.width, photo.height,
+                pcx - psize / 2 + (0 - (scx - sd / 2)) * k, pcy - psize / 2 + (0 - (scy - sd / 2)) * k,
+                photo.width * k, photo.height * k);
         } else {
             ctx.fillStyle = '#efe3c8';
             ctx.fillRect(pcx - psize / 2, pcy - psize / 2, psize, psize);
