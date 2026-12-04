@@ -1432,7 +1432,7 @@
         const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
         const logoY = c2y + r2 + Math.round(H * 0.012);
         if (logo) {
-            const edge = Math.max(2, Math.round(W * 0.005));
+            const edge = Math.max(2, Math.round(W * 0.0035));
             const framed = goldLogo(logo, lw, lh, edge, GOLD);
             ctx.drawImage(framed, Math.round((W - framed.width) / 2), logoY - edge, framed.width, framed.height);
         }
