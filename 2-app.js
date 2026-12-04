@@ -612,8 +612,10 @@
 
     function viewMessages() {
         const names = {};
-        state.students.forEach(function (s) { names[s.id] = s.name; });
+        const phones = {};
+        state.students.forEach(function (s) { names[s.id] = s.name; phones[s.id] = s.parent_phone; });
         return '<h2 class="title">الرسائل</h2>' +
+            '<div class="msg msg--info">المنصة بتحفظ الرسالة في السجل بس. علشان تبعتها لولي الأمر دوس «إرسال واتساب» جنب الرسالة، فيفتح واتساب والنص جاهز، وإنت اللي تدوس إرسال.</div>' +
             (can('message') ? '<div class="card"><h4>تسجيل رسالة لولي أمر</h4><form id="msgform">' +
                 '<div class="row">' +
                 '<div class="field"><label>الطالب</label><select name="student_id"><option value="">— بدون طالب —</option>' +
@@ -628,7 +630,12 @@
             (state.messages.length ? '<h3 class="sub">آخر الرسائل</h3>' +
                 state.messages.map(function (m) {
                     return '<div class="card"><h4>' + esc(names[m.student_id] || 'بدون طالب') + ' — ' + esc(m.kind) + '</h4>' +
-                        '<div class="meta">' + esc(m.body) + '<br>' + fmtDate(String(m.sent_at).slice(0, 10)) + '</div></div>';
+                        '<div class="meta">' + esc(m.body) + '<br>' + fmtDate(String(m.sent_at).slice(0, 10)) + '</div>' +
+                        (function () {
+                            const ph = waPhone(phones[m.student_id]);
+                            if (!m.student_id || ph.length < 11) return '<div class="meta" style="margin-top:8px">مفيش رقم ولي أمر للطالب ده، فمفيش إرسال واتساب.</div>';
+                            return '<div style="margin-top:10px"><a class="btn btn--sm" style="text-decoration:none" data-wa-send="1" href="https://wa.me/' + ph + '?text=' + encodeURIComponent(m.body) + '" target="_blank" rel="noopener">إرسال واتساب لولي الأمر</a></div>';
+                        })() + '</div>';
                 }).join('')
                 : '<div class="empty">لسه مفيش رسائل مسجلة.</div>');
     }
@@ -794,6 +801,7 @@
         let d = String(p || '').replace(/\D/g, '');
         if (d.startsWith('00')) d = d.slice(2);
         if (d.startsWith('0')) d = '20' + d.slice(1);
+        else if (/^1\d{9}$/.test(d)) d = '20' + d;
         return d;
     }
 
