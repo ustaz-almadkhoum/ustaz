@@ -269,3 +269,16 @@ th, td { border-bottom-color: rgba(212,175,55,.18); }
     color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.5; padding: 12px 4px;
     min-height: 58px; font-family: inherit; }
 .gtile:active { background: rgba(200,16,46,.45); border-color: var(--gold); }
+
+/* ===== فروع المادة داخل كل صف ===== */
+.gtile.is-open { background: rgba(200,16,46,.4); border-color: var(--gold); color: #fff; }
+.branches { margin-top: 12px; border-top: 1px dashed rgba(212,175,55,.45); padding-top: 10px; }
+.branches__title { font-size: 12.5px; color: var(--gold); font-weight: 700; margin: 0 2px 8px; }
+.bgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.btile { display: flex; align-items: center; gap: 8px; padding: 11px 12px; border-radius: 12px;
+    border: 1px solid var(--hair); background: rgba(212,175,55,.1); color: var(--ink);
+    font-family: inherit; font-size: 13px; font-weight: 700; text-align: right; }
+.btile:active { background: rgba(200,16,46,.4); border-color: var(--gold); }
+.btile__img { width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    background: rgba(200,16,46,.28); border: 1px solid rgba(212,175,55,.45); }
+.btile__img svg { width: 21px; height: 21px; fill: none; stroke: var(--gold); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
