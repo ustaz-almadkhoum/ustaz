@@ -1312,7 +1312,7 @@
         ctx.closePath();
     }
 
-    function goldLogo(img, w, h, t) {
+    function goldLogo(img, w, h, t, color) {
         const out = document.createElement('canvas');
         out.width = w + t * 2;
         out.height = h + t * 2;
@@ -1323,7 +1323,7 @@
         const sg = sil.getContext('2d');
         sg.drawImage(img, 0, 0, w, h);
         sg.globalCompositeOperation = 'source-in';
-        sg.fillStyle = GOLD;
+        sg.fillStyle = color;
         sg.fillRect(0, 0, w, h);
         const steps = 18;
         for (let i = 0; i < steps; i++) {
@@ -1433,7 +1433,7 @@
         const logoY = c2y + r2 + Math.round(H * 0.012);
         if (logo) {
             const edge = Math.max(2, Math.round(W * 0.005));
-            const framed = goldLogo(logo, lw, lh, edge);
+            const framed = goldLogo(logo, lw, lh, edge, GOLD);
             ctx.drawImage(framed, Math.round((W - framed.width) / 2), logoY - edge, framed.width, framed.height);
         }
 
