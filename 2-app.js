@@ -359,7 +359,7 @@
             '<div class="field"><label>الصف</label><select name="grade" required><option value="">— اختار —</option>' + GRADES.map(function (g) {
                 return '<option value="' + esc(g) + '"' + (sp.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
             }).join('') + '</select></div>' +
-            '<div class="field"><label>الشعبة</label><input type="text" name="track" value="' + esc(sp.track || '') + '" placeholder="علمي / أدبي" required></div>' +
+            '<div class="field"><label>المسار</label><input type="text" name="track" value="' + esc(sp.track || '') + '" placeholder="علمي / أدبي" required></div>' +
             '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(sp.college || '') + '" required></div>' +
             '<div class="field"><label>المقر</label><select name="branch" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
                 return '<option value="' + esc(b) + '"' + (sp.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
@@ -985,7 +985,7 @@
             '<div class="field"><label>الصف</label><select name="grade"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.grade ? '<option value="">— اختار —</option>' : '') + GRADES.map(function (g) {
                 return '<option value="' + esc(g) + '"' + (s.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
             }).join('') + '</select></div>' +
-            '<div class="field"><label>الشعبة</label><input type="text" name="track" value="' + esc(s.track || '') + '" placeholder="علمي / أدبي"></div>' +
+            '<div class="field"><label>المسار</label><input type="text" name="track" value="' + esc(s.track || '') + '" placeholder="علمي / أدبي"></div>' +
             '</div><div class="grid2">' +
             '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(s.college || '') + '"></div>' +
             '<div class="field"><label>المقر</label><select name="branch"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.branch ? '<option value="">— اختار —</option>' : '') + BRANCHES.map(function (b) {
