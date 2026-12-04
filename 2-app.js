@@ -1282,9 +1282,9 @@
 
     /* ---------------- QR cards ---------------- */
 
-    const CARD_W = 620;
-    const CARD_H = 1262;
-    const QR_BOX = 620;
+    const CARD_W = 900;
+    const CARD_H = 1832;
+    const QR_BOX = 900;
 
     function logoSource() {
         const link = document.querySelector('link[rel="icon"]');
@@ -1356,7 +1356,7 @@
         const psize = Math.round(total * ((window.__CARD_PHOTO != null) ? window.__CARD_PHOTO : 0.30));
         const pcx = W / 2;
         const pcy = offY + total / 2;
-        const pad = Math.max(7, Math.round(psize * 0.10));
+        const pad = Math.max(5, Math.round(psize * 0.06));
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(pcx, pcy, psize / 2 + pad, 0, Math.PI * 2);
