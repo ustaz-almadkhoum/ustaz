@@ -1083,6 +1083,9 @@
                 }, 80);
             });
         });
+        app.querySelectorAll('[data-sendcard]').forEach(function (btn) {
+            btn.addEventListener('click', function () { shareCard(btn.getAttribute('data-sendcard')); });
+        });
         app.querySelectorAll('[data-branch]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 const parts = String(btn.getAttribute('data-branch') || '').split('|');
@@ -1434,6 +1437,61 @@
         }
     }
 
+    function cardText(s) {
+        return 'كارت حضور الطالب ' + (s.name || '') + '\nمنصة الأستاذ محمد المدخوم — اللغة العربية\nخلي الكارت معاك واعرضه وقت الحضور.';
+    }
+
+    function downloadBlob(blob, name) {
+        try {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+            return true;
+        } catch (e) { return false; }
+    }
+
+    async function shareCard(id) {
+        const s = state.students.find(function (x) { return x.id === id; });
+        if (!s) return;
+        const num = waPhone(s.student_phone || s.parent_phone);
+        if (!num) {
+            flash('err', 'مفيش رقم موبايل مسجل للطالب ده. سجّل رقمه الأول من تاب الطلاب.');
+            render();
+            return;
+        }
+        const canvas = document.querySelector('canvas[data-card="' + id + '"]');
+        const text = cardText(s);
+        const fname = 'kart-' + String(s.name || 'student').replace(/\s+/g, '-') + '.png';
+        let blob = null;
+        if (canvas) {
+            try { blob = await new Promise(function (res) { canvas.toBlob(res, 'image/png'); }); } catch (e) { blob = null; }
+        }
+        try {
+            if (blob && navigator.canShare && window.File) {
+                const file = new File([blob], fname, { type: 'image/png' });
+                if (navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], text: text });
+                    flash('ok', 'اختار واتساب من القائمة، وبعدين اختار الطالب وابعت الكارت.');
+                    render();
+                    return;
+                }
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') return;
+        }
+        /* البديل: ينزّل صورة الكارت ويفتح واتساب على رقم الطالب برسالة جاهزة */
+        if (blob) downloadBlob(blob, fname);
+        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        flash('info', blob
+            ? 'نزّلنا صورة الكارت على جهازك وفتحنا واتساب على رقم الطالب — ارفق الصورة من زر المشبك وابعت.'
+            : 'فتحنا واتساب على رقم الطالب برسالة جاهزة — ارفق صورة الكارت وابعت.');
+        render();
+    }
+
     function viewCards() {
         const list = filteredStudents();
         return '<h2 class="title">كروت QR</h2>' + filterBar() +
@@ -1446,7 +1504,10 @@
                     '<canvas data-card="' + esc(s.id) + '" width="' + CARD_W + '" height="' + CARD_H + '"></canvas>' +
                     '<div class="row" style="justify-content:space-between;margin-top:6px">' +
                     '<span class="pill pill--off" data-cardstatus="' + esc(s.id) + '">…</span>' +
+                    '<span class="row" style="gap:6px">' +
+                    '<button class="btn btn--ghost btn--sm no-print" data-sendcard="' + esc(s.id) + '">إرسال واتساب</button>' +
                     '<button class="btn btn--ghost btn--sm no-print" data-printone="' + esc(s.id) + '">طباعة</button>' +
+                    '</span>' +
                     '</div></div>';
             }).join('') + '</div>'
                 : '<div class="empty">مفيش طلاب في الفلتر ده.</div>');
