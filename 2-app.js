@@ -486,7 +486,7 @@
     }
 
     function navItems() {
-        const items = [{ id: 'content', label: 'المحتوى' }, { id: 'home', label: 'الرئيسية' }];
+        const items = [{ id: 'home', label: 'الرئيسية' }, { id: 'content', label: 'المحتوى' }];
         if (can('view') || can('register')) items.push({ id: 'students', label: 'الطلاب' });
         if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
