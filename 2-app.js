@@ -14,7 +14,7 @@
     const GRADE_KINDS = ['تسميع', 'امتحان'];
     const MSG_KINDS = ['غياب', 'درجة تسميع', 'درجة امتحان', 'عامة'];
 
-    const ABS_TPL = 'السلام عليكم ورحمة الله. نحيطكم علمًا بأن الطالب/ة {الاسم} تغيّب عن {الحصة} يوم {التاريخ}. — الأستاذ محمد المدخوم';
+    const ABS_TPL = 'السلام عليكم، نحيطكم علمًا بأنه تم تسجيل غياب الطالب {الاسم} عن حصة اليوم الموافق {التاريخ} مع الأستاذ محمد المدخوم، أستاذ اللغة العربية، دون إذن مسبق.\nو لذا وجب التنبيه فى حالة تكرار الغياب الحصة القادمة فلن يُسمح بالدخول مرة أخرى.\nولكم كل التقدير والاحترام.';
 
     const app = document.getElementById('app');
     const foot = document.getElementById('foot');
@@ -72,16 +72,9 @@
         return hit ? (hit.full_name || 'مشرف') : 'مشرف';
     }
 
-    function sessionLabel() {
-        const t = String(state.sessionTitle || '').trim();
-        if (!t || t === 'حصة') return 'الحصة';
-        return 'حصة ' + t;
-    }
-
     function absText(student, dateISO) {
         return ABS_TPL
             .split('{الاسم}').join(student ? student.name : '{الاسم}')
-            .split('{الحصة}').join(sessionLabel())
             .split('{التاريخ}').join(fmtDate(dateISO || state.sessionDate));
     }
 
@@ -653,7 +646,8 @@
                 '<div class="field"><label>النوع</label><select name="kind">' + MSG_KINDS.map(function (k) {
                     return '<option value="' + esc(k) + '">' + esc(k) + '</option>';
                 }).join('') + '</select></div></div>' +
-                '<div class="field"><label>نص الرسالة</label><textarea name="body" rows="3" required></textarea></div>' +
+                '<div class="field"><label>نص الرسالة</label><textarea name="body" rows="4" required></textarea>' +
+                    '<div style="margin-top:6px"><button class="btn btn--ghost btn--sm" type="button" id="fill-abs">استخدم نص رسالة الغياب</button></div></div>' +
                 '<button class="btn" type="submit">حفظ في السجل</button>' +
                 '</form></div>' : '') +
             (!can('view') ? '<div class="msg msg--info">سجل الرسائل مش متاح لحسابك. الأستاذ محمد هو اللي يفعّل خيار «يشوف» للمشرفين، ولو محتاج تشوف السجل كلّمه.</div>' : state.messages.length ? '<h3 class="sub">آخر الرسائل</h3>' +
@@ -844,7 +838,7 @@
             return a.status === 'absent' && a.session_title === state.sessionTitle && a.session_date === state.sessionDate;
         });
         const list = rows.map(function (a) { return state.students.find(function (s) { return s.id === a.student_id; }); }).filter(Boolean);
-        const tpl = ABS_TPL.split('{الحصة}').join(sessionLabel()).split('{التاريخ}').join(fmtDate(state.sessionDate));
+        const tpl = ABS_TPL.split('{التاريخ}').join(fmtDate(state.sessionDate));
         const wrap = document.createElement('div');
         wrap.className = 'modal-back';
         wrap.innerHTML = '<div class="modal"><h3>رسائل الغائبين النهاردة</h3>' +
@@ -949,6 +943,16 @@
             }
             st.addEventListener('change', fillTpl);
             kd.addEventListener('change', fillTpl);
+            const fillBtn = document.getElementById('fill-abs');
+            if (fillBtn) {
+                fillBtn.addEventListener('click', function () {
+                    const s = state.students.find(function (x) { return x.id === st.value; });
+                    if (!s) { alert('اختار الطالب الأول.'); return; }
+                    kd.value = 'غياب';
+                    bd.value = absText(s, state.sessionDate);
+                    bd.setAttribute('data-auto', '1');
+                });
+            }
         })();
         app.querySelectorAll('[data-filter]').forEach(function (sel) {
             sel.addEventListener('change', function () {
