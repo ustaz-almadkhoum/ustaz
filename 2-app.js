@@ -486,7 +486,7 @@
     }
 
     function navItems() {
-        const items = [{ id: 'home', label: 'الرئيسية' }];
+        const items = [{ id: 'content', label: 'المحتوى' }, { id: 'home', label: 'الرئيسية' }];
         if (can('view') || can('register')) items.push({ id: 'students', label: 'الطلاب' });
         if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
@@ -495,7 +495,6 @@
         if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
         if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
-        items.push({ id: 'content', label: 'المحتوى' });
         if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
         if (isOwner()) items.push({ id: 'account', label: 'تغيير الباسورد' });
         return items;
