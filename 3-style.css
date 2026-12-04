@@ -249,3 +249,23 @@ th, td { border-bottom-color: rgba(212,175,55,.18); }
 .rolepick { display: flex; gap: 10px; margin: 6px 0 14px; }
 .rolebtn { flex: 1; min-height: 52px; padding: 8px 6px; font-weight: 700; font-size: 14px; color: var(--ink); background: rgba(255,248,239,.06); border: 1px solid var(--hair); border-radius: 12px; }
 .rolebtn.is-on { background: var(--red); border-color: var(--gold); color: #fff; }
+
+/* ===== شريط التابات: سطر واحد بيتزحلق يمين وشمال ===== */
+.nav { display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none; gap: 2px; padding-bottom: 8px; }
+.nav::-webkit-scrollbar { display: none; }
+.nav button { flex: 0 0 auto; white-space: nowrap; }
+
+/* ===== مربعات المحتوى الكبيرة للطالب ===== */
+.content-tiles { display: grid; gap: 14px; margin: 8px 0 18px; }
+.ctile { border: 1px solid var(--hair); border-radius: 18px; padding: 10px 10px 12px;
+    background: linear-gradient(180deg, rgba(200,16,46,.22) 0%, rgba(13,13,13,.55) 100%);
+    box-shadow: 0 10px 26px rgba(0,0,0,.35), inset 0 2px 0 rgba(212,175,55,.35); }
+.ctile__art { border-radius: 14px; overflow: hidden; border: 1px solid rgba(212,175,55,.35); line-height: 0; }
+.ctile__art svg { width: 100%; height: 118px; display: block; }
+.ctile h4 { margin: 10px 4px 2px; font-size: 16px; color: var(--ink); }
+.ctile__note { margin: 0 4px 10px; font-size: 12px; color: var(--ink2); }
+.cgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gtile { border: 1px solid var(--hair); border-radius: 12px; background: rgba(255,248,239,.07);
+    color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.5; padding: 12px 4px;
+    min-height: 58px; font-family: inherit; }
+.gtile:active { background: rgba(200,16,46,.45); border-color: var(--gold); }
