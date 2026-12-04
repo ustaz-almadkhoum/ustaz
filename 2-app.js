@@ -263,7 +263,7 @@
             '<h1>' + (isSignup ? 'تسجيل مشرف جديد' : 'دخول المنصة') + '</h1>' +
             '<p class="lead">' + (isSignup
                 ? 'سجّل بياناتك، والأستاذ محمد هيفعّل حسابك بعد المراجعة.'
-                : 'ادخل بإيميلك والباسورد اللي الأستاذ محمد أو الحساب بتاعك.') + '</p>' +
+                : 'ادخل إيميلك و الباسورد.') + '</p>' +
             '<form id="authform">' +
             (isSignup
                 ? '<div class="field"><label>الاسم بالكامل</label><input type="text" name="full_name" autocomplete="name" required></div>' +
