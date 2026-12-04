@@ -984,7 +984,13 @@
             btn.addEventListener('click', function () { state.view = btn.getAttribute('data-nav'); renderShell(); });
         });
         const themeBtn = app.querySelector('[data-theme-btn]');
-        if (themeBtn) themeBtn.addEventListener('click', function () { themeOpen = !themeOpen; render(); });
+        if (themeBtn && !themeBtn.getAttribute('data-bound')) {
+            themeBtn.setAttribute('data-bound', '1');
+            themeBtn.addEventListener('click', function () {
+                themeOpen = !(themeBtn.getAttribute('aria-expanded') === 'true');
+                render();
+            });
+        }
         app.querySelectorAll('[data-theme-pick]').forEach(function (b) {
             b.addEventListener('click', function () { themeApply(b.getAttribute('data-theme-pick')); render(); });
         });
