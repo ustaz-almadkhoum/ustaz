@@ -52,6 +52,8 @@
         sessionTitle: 'حصة',
         filterBranch: '',
         filterDays: '',
+        activeOnly: false,
+        feeGrade: '',
         busy: false,
         flash: null,
     };
@@ -692,7 +694,7 @@
         if (can('view') || can('register')) items.push({ id: 'students', label: 'الطلاب' });
         if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
-        if (can('view') || can('register')) items.push({ id: 'fees', label: 'المصروفات' });
+        if (isOwner()) items.push({ id: 'fees', label: 'المصروفات' });
         if (can('view') || can('register')) items.push({ id: 'groups', label: 'المجموعات' });
         if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
@@ -777,9 +779,9 @@
             .reduce(function (sum, s) { return sum + Number(s.fees_amount || 0); }, 0);
         return '<h2 class="title">الرئيسية</h2>' + pendingBox(pending) +
             '<div class="stats">' +
-                '<div class="stat"><div class="n">' + total + '</div><div class="l">طالب مسجل</div></div>' +
-                '<div class="stat"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div></div>' +
-                '<div class="stat"><div class="n">' + money(lateTotal) + '</div><div class="l">متأخرات</div></div>' +
+                '<div class="stat" data-goto="students-active" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + total + '</div><div class="l">طالب مسجل</div><div class="meta">اضغط لعرض الطلاب</div></div>' +
+                (isOwner() ? '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div><div class="meta">اضغط للحسابات</div></div>' +
+                    '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + money(lateTotal) + '</div><div class="l">متأخرات</div><div class="meta">اضغط للحسابات</div></div>' : '') +
                 '<div class="stat"><div class="n">' + state.groups.filter(function (g) { return g.branch && g.days; }).length + '</div><div class="l">مجموعة</div></div>' +
             '</div>' +
             (state.groups.filter(function (g) { return g.branch && g.days; }).length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
@@ -793,6 +795,7 @@
 
     function filteredStudents() {
         return state.students.filter(function (s) {
+            if (state.activeOnly && isPendingStudent(s)) return false;
             if (state.filterBranch && s.branch !== state.filterBranch) return false;
             if (state.filterDays && s.days !== state.filterDays) return false;
             return true;
@@ -815,7 +818,9 @@
 
     function viewStudents() {
         const list = filteredStudents().slice().sort(function (a, b) { return (isPendingStudent(b) ? 1 : 0) - (isPendingStudent(a) ? 1 : 0); });
-        return '<h2 class="title">الطلاب</h2>' + filterBar() +
+        return '<h2 class="title">الطلاب</h2>' +
+            (state.activeOnly ? '<div class="msg msg--info">بتشوف الطلاب المسجلين المفعّلين بس. <button class="linkbtn" data-act="show-all">عرض كل الطلاب</button></div>' : '') +
+            filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
                 '<th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s) {
@@ -878,18 +883,61 @@
                 : '<div class="empty">لسه مفيش درجات مسجلة.</div>');
     }
 
+    function feeScope(list) {
+        const rows = list.filter(function (s) {
+            return !isPendingStudent(s) && s.grade && Number(s.fees_amount || 0) > 0;
+        });
+        const sum = function (arr) { return arr.reduce(function (a, s) { return a + Number(s.fees_amount || 0); }, 0); };
+        const paidRows = rows.filter(function (s) { return s.fees_status === 'مدفوع'; });
+        const lateRows = rows.filter(function (s) { return s.fees_status !== 'مدفوع'; });
+        const total = sum(rows);
+        const paid = sum(paidRows);
+        return { n: rows.length, total: total, paid: paid, late: sum(lateRows), remaining: total - paid, lateN: lateRows.length };
+    }
+
+    function feeGrid(st) {
+        return '<div class="stats" style="margin:10px 0 0">' +
+            '<div class="stat"><div class="n">' + money(st.paid) + '</div><div class="l">مدفوع</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.late) + '</div><div class="l">متأخر</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.total) + '</div><div class="l">الإجمالي</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.remaining) + '</div><div class="l">الباقي</div></div>' +
+            '</div>';
+    }
+
+    function feeCard(title, st, grade) {
+        return '<div class="card"' + (grade ? ' data-grade="' + esc(grade) + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '>' +
+            '<h4 style="margin:0">' + esc(title) + (grade ? ' <span class="meta">اضغط</span>' : '') + '</h4>' +
+            '<div class="meta">' + st.n + ' طالب — ' + st.lateN + ' متأخر</div>' + feeGrid(st) + '</div>';
+    }
+
     function viewFees() {
+        if (!isOwner()) return '<div class="empty">الصفحة دي للمالك بس.</div>';
+        const active = state.students.filter(function (s) { return !isPendingStudent(s); });
+        const all = feeScope(active);
+        const gradeCards = GRADES.map(function (g) {
+            return feeCard(gradeLabel(g), feeScope(active.filter(function (s) { return s.grade === g; })), g);
+        }).join('');
+        let detail = '';
+        if (state.feeGrade) {
+            const inGrade = active.filter(function (s) { return s.grade === state.feeGrade; });
+            detail = '<div class="row" style="justify-content:space-between;align-items:center;margin:16px 0 8px">' +
+                    '<h3 class="sub" style="margin:0">' + esc(gradeLabel(state.feeGrade)) + '</h3>' +
+                    '<button class="btn btn--ghost btn--sm" data-grade="">رجوع للصفوف</button></div>' +
+                BRANCHES.map(function (b) {
+                    return feeCard(placeLabel(b), feeScope(inGrade.filter(function (s) { return s.branch === b; })), '');
+                }).join('');
+        }
         const list = filteredStudents();
-        const late = list.filter(function (s) { return s.fees_status === 'متأخر'; });
-        return '<h2 class="title">المصروفات</h2>' + filterBar() +
-            '<div class="stats"><div class="stat"><div class="n">' + list.length + '</div><div class="l">طالب</div></div>' +
-            '<div class="stat"><div class="n">' + late.length + '</div><div class="l">متأخر</div></div>' +
-            '<div class="stat"><div class="n">' + money(late.reduce(function (a, s) { return a + Number(s.fees_amount || 0); }, 0)) + '</div><div class="l">إجمالي المتأخرات</div></div></div>' +
+        return '<h2 class="title">المصروفات</h2>' +
+            '<div class="card"><h3 class="sub" style="margin-top:0">إجمالي كل الصفوف</h3>' +
+                '<div class="meta">' + all.n + ' طالب — ' + all.lateN + ' متأخر</div>' + feeGrid(all) + '</div>' +
+            '<h3 class="sub">الصفوف</h3>' + gradeCards + detail +
+            '<h3 class="sub" style="margin-top:18px">سجل الطلاب</h3>' + filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
                 list.map(function (s) {
                     return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(whereLabel(s.grade, s.branch)) + '</div></td>' +
                         '<td>' + money(s.fees_amount) + '</td>' +
-                        '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status) + '</span></td>' +
+                        '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status || '—') + '</span></td>' +
                         '<td>' + fmtDate(s.fees_paid_on) + '</td>' +
                         '<td class="actions">' + (can('register')
                             ? (s.fees_status === 'مدفوع'
@@ -903,10 +951,10 @@
     function viewGroups() {
         return '<h2 class="title">المجموعات</h2>' +
             (state.groups.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>عدد الطلاب</th><th>متأخرين</th></tr></thead><tbody>' +
+                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>عدد الطلاب</th>' + (isOwner() ? '<th>متأخرين</th>' : '') + '</tr></thead><tbody>' +
                 state.groups.map(function (g) {
                     return '<tr><td><b>' + esc(placeLabel(g.branch)) + '</b></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
-                        '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
+                        '</td><td>' + esc(g.students) + '</td>' + (isOwner() ? '<td>' + esc(g.late_fees) + '</td>' : '') + '</tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">لسه مفيش مجموعات.</div>');
     }
@@ -1017,13 +1065,13 @@
                 return '<option value="' + esc(d) + '"' + (s.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div>' +
             '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((s.slot_time || '').slice(0, 5)) + '"></div>' +
-            '</div><div class="grid2">' +
+            '</div>' + (isOwner() ? '<div class="grid2">' +
             '<div class="field"><label>المصروفات (جنيه)</label><input type="number" name="fees_amount" step="1" min="0" value="' + esc(s.fees_amount != null ? s.fees_amount : 300) + '"></div>' +
             '<div class="field"><label>حالة المصروفات</label><select name="fees_status">' +
                 '<option value="متأخر"' + (s.fees_status !== 'مدفوع' ? ' selected' : '') + '>متأخر</option>' +
                 '<option value="مدفوع"' + (s.fees_status === 'مدفوع' ? ' selected' : '') + '>مدفوع</option>' +
             '</select></div>' +
-            '</div>' +
+            '</div>' : '') +
             '<div class="actions"><button class="btn" type="submit">حفظ</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div>' +
             '</form></div>';
         document.body.appendChild(wrap);
@@ -1055,9 +1103,11 @@
                 branch: String(fd.get('branch') || '') || null,
                 days: String(fd.get('days') || '') || null,
                 slot_time: String(fd.get('slot_time') || '') || null,
-                fees_amount: Number(fd.get('fees_amount') || 0),
-                fees_status: String(fd.get('fees_status') || 'متأخر'),
             };
+            if (isOwner()) {
+                payload.fees_amount = Number(fd.get('fees_amount') || 0);
+                payload.fees_status = String(fd.get('fees_status') || 'متأخر');
+            }
             try {
                 const fileInput = wrap.querySelector('#photo-input');
                 const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
@@ -1187,6 +1237,22 @@
         app.querySelectorAll('[data-gocards]').forEach(function (btn) {
             btn.addEventListener('click', function () { state.view = 'cards'; render(); });
         });
+        app.querySelectorAll('[data-goto]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                const to = el.getAttribute('data-goto');
+                if (to === 'students-active') { state.activeOnly = true; state.view = 'students'; renderShell(); }
+                else if (to === 'fees' && isOwner()) { state.feeGrade = ''; state.view = 'fees'; renderShell(); }
+            });
+        });
+        app.querySelectorAll('[data-grade]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                if (!isOwner()) return;
+                state.feeGrade = el.getAttribute('data-grade') || '';
+                loadView();
+            });
+        });
+        const showAllBtn = app.querySelector('[data-act="show-all"]');
+        if (showAllBtn) showAllBtn.addEventListener('click', function () { state.activeOnly = false; loadView(); });
         const newStudent = app.querySelector('[data-act="new-student"]');
         if (newStudent) newStudent.addEventListener('click', function () { openStudentModal(null); });
 
