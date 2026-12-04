@@ -14,7 +14,7 @@
     const GRADE_KINDS = ['تسميع', 'امتحان'];
     const MSG_KINDS = ['غياب', 'درجة تسميع', 'درجة امتحان', 'عامة'];
 
-    const ABS_TPL = 'السلام عليكم ورحمة الله. نحيطكم علمًا بأن الطالب/ة {الاسم} تغيّب عن حصة {الحصة} يوم {التاريخ}. — الأستاذ محمد المدخوم';
+    const ABS_TPL = 'السلام عليكم ورحمة الله. نحيطكم علمًا بأن الطالب/ة {الاسم} تغيّب عن {الحصة} يوم {التاريخ}. — الأستاذ محمد المدخوم';
 
     const app = document.getElementById('app');
     const foot = document.getElementById('foot');
@@ -72,11 +72,17 @@
         return hit ? (hit.full_name || 'مشرف') : 'مشرف';
     }
 
-    function absText(student, title, dateISO) {
+    function sessionLabel() {
+        const t = String(state.sessionTitle || '').trim();
+        if (!t || t === 'حصة') return 'الحصة';
+        return 'حصة ' + t;
+    }
+
+    function absText(student, dateISO) {
         return ABS_TPL
             .split('{الاسم}').join(student ? student.name : '{الاسم}')
-            .split('{الحصة}').join(title || '')
-            .split('{التاريخ}').join(dateISO ? fmtDate(dateISO) : '');
+            .split('{الحصة}').join(sessionLabel())
+            .split('{التاريخ}').join(fmtDate(dateISO || state.sessionDate));
     }
 
     function fmtTime(t) {
@@ -838,7 +844,7 @@
             return a.status === 'absent' && a.session_title === state.sessionTitle && a.session_date === state.sessionDate;
         });
         const list = rows.map(function (a) { return state.students.find(function (s) { return s.id === a.student_id; }); }).filter(Boolean);
-        const tpl = ABS_TPL.split('{الحصة}').join(state.sessionTitle).split('{التاريخ}').join(fmtDate(state.sessionDate));
+        const tpl = ABS_TPL.split('{الحصة}').join(sessionLabel()).split('{التاريخ}').join(fmtDate(state.sessionDate));
         const wrap = document.createElement('div');
         wrap.className = 'modal-back';
         wrap.innerHTML = '<div class="modal"><h3>رسائل الغائبين النهاردة</h3>' +
@@ -938,7 +944,7 @@
                 const s = state.students.find(function (x) { return x.id === st.value; });
                 if (!s) return;
                 if (bd.value.trim() && bd.getAttribute('data-auto') !== '1') return;
-                bd.value = absText(s, state.sessionTitle, state.sessionDate);
+                bd.value = absText(s, state.sessionDate);
                 bd.setAttribute('data-auto', '1');
             }
             st.addEventListener('change', fillTpl);
