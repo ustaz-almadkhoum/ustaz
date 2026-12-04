@@ -282,3 +282,21 @@ th, td { border-bottom-color: rgba(212,175,55,.18); }
 .btile__img { width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
     background: rgba(200,16,46,.28); border: 1px solid rgba(212,175,55,.45); }
 .btile__img svg { width: 21px; height: 21px; fill: none; stroke: var(--gold); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ===== زر تغيير لون الصفحة ===== */
+.theme-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.theme-btn { display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 248, 239, 0.08); color: var(--ink); border: 1px solid var(--hair); border-radius: 999px; padding: 7px 13px 7px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.theme-btn:hover { border-color: var(--gold); }
+.theme-btn svg { display: block; }
+.swatches { display: flex; align-items: center; gap: 7px; background: rgba(13, 13, 13, 0.55); border: 1px solid var(--hair); border-radius: 999px; padding: 5px 8px; }
+.swatch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: transparent; border: 1px solid transparent; cursor: pointer; }
+.swatch span { display: block; width: 14px; height: 14px; border-radius: 50%; }
+.swatch span:last-child { width: 9px; height: 9px; margin-top: 5px; }
+.swatch.is-on { border-color: var(--gold); background: rgba(255, 248, 239, 0.12); }
+
+/* ===== سمات الألوان ===== */
+html[data-theme="emerald"] { --red: #137a4b; --gold: #c9a227; --hair: rgba(201, 162, 39, 0.38); --hue: 130deg; }
+html[data-theme="navy"]    { --red: #1b4f8f; --gold: #7fb3e0; --hair: rgba(127, 179, 224, 0.38); --hue: 205deg; }
+html[data-theme="violet"]  { --red: #6b3fa0; --gold: #c8a2e8; --hair: rgba(200, 162, 232, 0.38); --hue: 268deg; }
+html[data-theme="sunset"]  { --red: #b5471f; --gold: #e0a03a; --hair: rgba(224, 160, 58, 0.38); --hue: 32deg; }
+html[data-theme] body::before { filter: hue-rotate(var(--hue)); }
