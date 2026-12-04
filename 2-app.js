@@ -14,6 +14,8 @@
     const GRADE_KINDS = ['تسميع', 'امتحان'];
     const MSG_KINDS = ['غياب', 'درجة تسميع', 'درجة امتحان', 'عامة'];
 
+    const ABS_TPL = 'السلام عليكم ورحمة الله. نحيطكم علمًا بأن الطالب/ة {الاسم} تغيّب عن حصة {الحصة} يوم {التاريخ}. — الأستاذ محمد المدخوم';
+
     const app = document.getElementById('app');
     const foot = document.getElementById('foot');
 
@@ -54,6 +56,27 @@
         const d = new Date(iso + (iso.length === 10 ? 'T00:00:00' : ''));
         if (isNaN(d)) return esc(iso);
         return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function fmtStamp(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (isNaN(d)) return esc(iso);
+        return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }) + '، ' + d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function staffName(id) {
+        if (!id) return '';
+        if (state.staff && state.staff.id === id) return '';
+        const hit = (state.staffList || []).filter(function (s) { return s.id === id; })[0];
+        return hit ? (hit.full_name || 'مشرف') : 'مشرف';
+    }
+
+    function absText(student, title, dateISO) {
+        return ABS_TPL
+            .split('{الاسم}').join(student ? student.name : '{الاسم}')
+            .split('{الحصة}').join(title || '')
+            .split('{التاريخ}').join(dateISO ? fmtDate(dateISO) : '');
     }
 
     function fmtTime(t) {
@@ -444,7 +467,7 @@
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
             if (state.view === 'groups') { await fetchGroups(); }
-            if (state.view === 'messages') { await fetchStudents(); await fetchMessages(); }
+            if (state.view === 'messages') { await fetchStudents(); await fetchMessages(); if (isOwner()) { await fetchStaffList(); } }
             if (state.view === 'cards') { await fetchStudents(); }
             if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'supervisors') { await fetchStaffList(); }
@@ -634,8 +657,13 @@
                         (function () {
                             const ph = waPhone(phones[m.student_id]);
                             if (!m.student_id || ph.length < 11) return '<div class="meta" style="margin-top:8px">مفيش رقم ولي أمر للطالب ده، فمفيش إرسال واتساب.</div>';
-                            return '<div style="margin-top:10px"><a class="btn btn--sm" style="text-decoration:none" data-wa-send="1" href="https://wa.me/' + ph + '?text=' + encodeURIComponent(m.body) + '" target="_blank" rel="noopener">إرسال واتساب لولي الأمر</a></div>';
-                        })() + '</div>';
+                            return '<div style="margin-top:10px"><a class="btn btn--sm" style="text-decoration:none" data-wa-send="1" data-msg-id="' + esc(m.id) + '" href="https://wa.me/' + ph + '?text=' + encodeURIComponent(m.body) + '" target="_blank" rel="noopener">إرسال واتساب لولي الأمر</a></div>';
+                        })() +
+                        (m.wa_opened_at
+                            ? '<div class="meta" style="margin-top:8px;color:#d4af37">اتفتح للإرسال: ' + fmtStamp(m.wa_opened_at) + (staffName(m.wa_opened_by) ? ' — بواسطة: ' + esc(staffName(m.wa_opened_by)) : '') + '</div>'
+                            : '<div class="meta" style="margin-top:8px">لسه ماتفتحش للإرسال.</div>') +
+                        (isOwner() ? '<div style="margin-top:8px"><button class="btn btn--danger btn--sm" data-del-msg="' + esc(m.id) + '">حذف الرسالة</button></div>' : '') +
+                        '</div>';
                 }).join('')
                 : '<div class="empty">لسه مفيش رسائل مسجلة.</div>');
     }
@@ -810,7 +838,7 @@
             return a.status === 'absent' && a.session_title === state.sessionTitle && a.session_date === state.sessionDate;
         });
         const list = rows.map(function (a) { return state.students.find(function (s) { return s.id === a.student_id; }); }).filter(Boolean);
-        const tpl = 'السلام عليكم ورحمة الله. نحيطكم علمًا بأن الطالب/ة {الاسم} تغيّب عن حصة ' + state.sessionTitle + ' يوم ' + fmtDate(state.sessionDate) + '. — الأستاذ محمد المدخوم';
+        const tpl = ABS_TPL.split('{الحصة}').join(state.sessionTitle).split('{التاريخ}').join(fmtDate(state.sessionDate));
         const wrap = document.createElement('div');
         wrap.className = 'modal-back';
         wrap.innerHTML = '<div class="modal"><h3>رسائل الغائبين النهاردة</h3>' +
@@ -876,6 +904,46 @@
                 await loadView();
             });
         });
+        app.querySelectorAll('[data-wa-send]').forEach(function (a) {
+            a.addEventListener('click', function () {
+                const id = a.getAttribute('data-msg-id');
+                if (!id) return;
+                sb.rpc('mark_message_opened', { p_id: id }).then(function () {
+                    setTimeout(function () { loadView(); }, 1200);
+                }, function () {});
+            });
+        });
+        app.querySelectorAll('[data-del-msg]').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+                const id = btn.getAttribute('data-del-msg');
+                if (!confirm('متأكد إنك عايز تحذف الرسالة دي من السجل؟')) return;
+                const { error } = await sb.from('message_log').delete().eq('id', id);
+                if (error) { alert(errText(error)); return; }
+                flash('ok', 'تم حذف الرسالة من السجل.');
+                await fetchMessages();
+                await loadView();
+            });
+        });
+        (function () {
+            const form = document.getElementById('msgform');
+            if (!form) return;
+            const st = form.querySelector('[name="student_id"]');
+            const kd = form.querySelector('[name="kind"]');
+            const bd = form.querySelector('[name="body"]');
+            if (!st || !kd || !bd) return;
+            bd.setAttribute('data-auto', bd.value.trim() ? '0' : '1');
+            bd.addEventListener('input', function () { bd.setAttribute('data-auto', '0'); });
+            function fillTpl() {
+                if (kd.value !== 'غياب') return;
+                const s = state.students.find(function (x) { return x.id === st.value; });
+                if (!s) return;
+                if (bd.value.trim() && bd.getAttribute('data-auto') !== '1') return;
+                bd.value = absText(s, state.sessionTitle, state.sessionDate);
+                bd.setAttribute('data-auto', '1');
+            }
+            st.addEventListener('change', fillTpl);
+            kd.addEventListener('change', fillTpl);
+        })();
         app.querySelectorAll('[data-filter]').forEach(function (sel) {
             sel.addEventListener('change', function () {
                 if (sel.getAttribute('data-filter') === 'branch') state.filterBranch = sel.value;
