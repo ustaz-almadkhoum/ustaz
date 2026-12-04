@@ -27,7 +27,7 @@ body::before {
     position: fixed;
     inset: 0;
     z-index: 0;
-    background-image: radial-gradient(120% 150% at 50% 0%, rgba(200, 16, 46, 0.22), rgba(0, 0, 0, 0) 55%), url(smoke.jpg);
+    background-image: radial-gradient(120% 150% at 50% 0%, rgba(200, 16, 46, 0.22), rgba(0, 0, 0, 0) 55%), url(10-smoke.jpg);
     background-size: cover, cover;
     background-position: center, center;
     background-repeat: no-repeat, no-repeat;

@@ -6,8 +6,8 @@
     const SUPABASE_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    const TEACHER_PHOTO = 'teacher.jpg';
-    const BRAND_LOGO = 'brand-logo.png';
+    const TEACHER_PHOTO = '11-teacher.jpg';
+    const BRAND_LOGO = '7-brand-logo.png';
     const GRADES = ['الأول بكالوريا', 'الثاني بكالوريا', 'الثالث الثانوي'];
     const BRANCHES = ['التمليك', 'ش الجيش'];
     const DAY_GROUPS = ['السبت والثلاثاء', 'الأحد والأربعاء', 'الإثنين والخميس'];
