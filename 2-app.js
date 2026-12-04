@@ -413,6 +413,7 @@
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
         if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
         if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
+        if (isOwner()) items.push({ id: 'account', label: 'تغيير الباسورد' });
         return items;
     }
 
@@ -454,7 +455,7 @@
         const views = {
             home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
             fees: viewFees, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
-            cards: viewCards, scan: viewScan,
+            cards: viewCards, scan: viewScan, account: viewAccount,
         };
         if (state.view === 'cards') { setTimeout(paintCards, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
@@ -629,6 +630,25 @@
                         '<div class="meta">' + esc(m.body) + '<br>' + fmtDate(String(m.sent_at).slice(0, 10)) + '</div></div>';
                 }).join('')
                 : '<div class="empty">لسه مفيش رسائل مسجلة.</div>');
+    }
+
+    function viewAccount() {
+        const email = state.session && state.session.user ? (state.session.user.email || '') : '';
+        return '<h2 class="title">تغيير الباسورد</h2>' +
+            '<div class="msg msg--info">الشاشة دي بتغيّر باسورد حسابك إنت. اكتب الباسورد الحالي الأول، وبعدين الجديد مرتين. الباسورد الجديد لازم ٨ حروف على الأقل.</div>' +
+            '<div class="card">' +
+                '<h4>حسابك</h4>' +
+                '<div class="meta" dir="ltr" style="text-align:right;margin-bottom:12px">' + esc(email) + '</div>' +
+                '<form id="pwchange" autocomplete="off">' +
+                    '<div class="field"><label>الباسورد الحالي</label><input type="password" name="current" dir="ltr" autocomplete="current-password" required></div>' +
+                    '<div class="field"><label>الباسورد الجديد</label><input type="password" name="password" dir="ltr" autocomplete="new-password" minlength="8" required></div>' +
+                    '<div class="field"><label>تأكيد الباسورد الجديد</label><input type="password" name="confirm" dir="ltr" autocomplete="new-password" minlength="8" required></div>' +
+                    '<div class="actions" style="display:flex;gap:8px;margin-top:6px">' +
+                        '<button class="btn" type="submit" id="pwsave">حفظ الباسورد الجديد</button>' +
+                    '</div>' +
+                '</form>' +
+            '</div>' +
+            '<div class="msg msg--info">لو مش فاكر الباسورد الحالي، كلّم الأستاذ محمد وهو يعملك واحد جديد.</div>';
     }
 
     function viewSupervisors() {
@@ -958,6 +978,31 @@
             btn.addEventListener('click', function () {
                 openPasswordModal(btn.getAttribute('data-passwd'), btn.getAttribute('data-name'));
             });
+        });
+        const pwForm = document.getElementById('pwchange');
+        if (pwForm) pwForm.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(pwForm);
+            const cur = String(fd.get('current') || '');
+            const nw = String(fd.get('password') || '');
+            const cf = String(fd.get('confirm') || '');
+            if (nw.length < 8) { flash('err', 'الباسورد الجديد لازم ٨ حروف على الأقل.'); await loadView(); return; }
+            if (nw !== cf) { flash('err', 'تأكيد الباسورد مش مطابق للباسورد الجديد.'); await loadView(); return; }
+            if (nw === cur) { flash('err', 'الباسورد الجديد لازم يكون مختلف عن الباسورد الحالي.'); await loadView(); return; }
+            const btn = document.getElementById('pwsave');
+            if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+            try {
+                const email = state.session && state.session.user ? (state.session.user.email || '') : '';
+                const check = await sb.auth.signInWithPassword({ email: email, password: cur });
+                if (check.error) { flash('err', 'الباسورد الحالي غلط. اتأكد منه وجرّب تاني.'); await loadView(); return; }
+                const res = await sb.auth.updateUser({ password: nw });
+                if (res.error) throw res.error;
+                flash('ok', 'تم تغيير الباسورد. استخدم الباسورد الجديد في الدخول من المرة الجاية.');
+                pwForm.reset();
+            } catch (error) {
+                flash('err', errText(error));
+            }
+            await loadView();
         });
         const printAll = app.querySelector('[data-act="print-all"]');
         if (printAll) printAll.addEventListener('click', function () { printStudents(filteredStudents()); });
