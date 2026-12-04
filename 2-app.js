@@ -1352,7 +1352,7 @@
         }
 
         /* صورة الأستاذ في وسط الكود */
-        const psize = Math.round(total * ((window.__CARD_PHOTO != null) ? window.__CARD_PHOTO : 0.30));
+        const psize = Math.round(total * ((window.__CARD_PHOTO != null) ? window.__CARD_PHOTO : 0.34));
         const pcx = W / 2;
         const pcy = offY + total / 2;
         const pad = Math.max(5, Math.round(psize * 0.06));
