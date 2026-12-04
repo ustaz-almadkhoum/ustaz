@@ -923,6 +923,7 @@
             detail = '<div class="row" style="justify-content:space-between;align-items:center;margin:16px 0 8px">' +
                     '<h3 class="sub" style="margin:0">' + esc(gradeLabel(state.feeGrade)) + '</h3>' +
                     '<button class="btn btn--ghost btn--sm" data-grade="">رجوع للصفوف</button></div>' +
+                '<div class="meta" style="margin-bottom:8px">إجمالي الصف: ' + feeScope(inGrade).n + ' طالب — مدفوع ' + money(feeScope(inGrade).paid) + ' — متأخر ' + money(feeScope(inGrade).late) + '</div>' +
                 BRANCHES.map(function (b) {
                     return feeCard(placeLabel(b), feeScope(inGrade.filter(function (s) { return s.branch === b; })), '');
                 }).join('');
@@ -931,7 +932,7 @@
         return '<h2 class="title">المصروفات</h2>' +
             '<div class="card"><h3 class="sub" style="margin-top:0">إجمالي كل الصفوف</h3>' +
                 '<div class="meta">' + all.n + ' طالب — ' + all.lateN + ' متأخر</div>' + feeGrid(all) + '</div>' +
-            '<h3 class="sub">الصفوف</h3>' + gradeCards + detail +
+            (state.feeGrade ? detail : '<h3 class="sub">الصفوف</h3>' + gradeCards) +
             '<h3 class="sub" style="margin-top:18px">سجل الطلاب</h3>' + filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
                 list.map(function (s) {
