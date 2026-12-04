@@ -1353,7 +1353,7 @@
         }
 
         /* صورة الأستاذ في وسط الكود */
-        const psize = Math.round(total * 0.24);
+        const psize = Math.round(total * ((window.__CARD_PHOTO != null) ? window.__CARD_PHOTO : 0.30));
         const pcx = W / 2;
         const pcy = offY + total / 2;
         const pad = Math.max(7, Math.round(psize * 0.10));
@@ -1403,7 +1403,7 @@
         ctx.stroke();
 
         /* اللوجو */
-        const lw = Math.round(W * 0.75);
+        const lw = Math.round(W * 0.80);
         const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
         const logoY = c2y + r2 + Math.round(H * 0.012);
         if (logo) ctx.drawImage(logo, Math.round((W - lw) / 2), logoY, lw, lh);
@@ -1412,7 +1412,7 @@
         ctx.textBaseline = 'top';
         const ySub = logoY + lh + Math.round(H * 0.012);
         ctx.fillStyle = RED;
-        ctx.font = 'bold ' + Math.round(W * 0.036) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.font = 'bold ' + Math.round(W * 0.040) + 'px "Geeza Pro", Tahoma, sans-serif';
         ctx.fillText('أستاذ اللغة العربية للثانوية العامة والبكالوريا', W / 2, ySub);
 
         /* أيقونات فيسبوك ويوتيوب */
@@ -1443,16 +1443,16 @@
         ctx.textBaseline = 'top';
         const yEn = yIco + ico + Math.round(H * 0.012);
         ctx.fillStyle = RED;
-        ctx.font = 'bold ' + Math.round(W * 0.033) + 'px Arial, sans-serif';
+        ctx.font = 'bold ' + Math.round(W * 0.036) + 'px Arial, sans-serif';
         ctx.fillText('Mohamed AL madkhoum', W / 2, yEn);
 
         const yName = yEn + Math.round(W * 0.033) + Math.round(H * 0.014);
         ctx.fillStyle = INK;
-        ctx.font = 'bold ' + Math.round(W * 0.048) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.font = 'bold ' + Math.round(W * 0.054) + 'px "Geeza Pro", Tahoma, sans-serif';
         ctx.fillText(String(student.name || '').slice(0, 34), W / 2, yName);
 
         ctx.fillStyle = GREY;
-        ctx.font = Math.round(W * 0.036) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.font = Math.round(W * 0.040) + 'px "Geeza Pro", Tahoma, sans-serif';
         ctx.fillText(whereLabel(student.grade, student.branch), W / 2, yName + Math.round(W * 0.048) + Math.round(H * 0.012));
 
         return selfTest(canvas);
