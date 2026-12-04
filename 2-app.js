@@ -19,6 +19,7 @@
         if (b === 'ش الجيش') return 'مقر ش الجيش';
         return b;
     }
+    function isPendingStudent(s) { return !!(s && s.signup_user_id && !s.user_id); }
     function whereLabel(g, b) { return [gradeLabel(g), placeLabel(b)].filter(Boolean).join(' — '); }
     const DAY_GROUPS = ['السبت والثلاثاء', 'الأحد والأربعاء', 'الإثنين والخميس'];
     const GRADE_KINDS = ['تسميع', 'امتحان'];
@@ -671,21 +672,35 @@
 
     /* ---------------- views ---------------- */
 
+    function pendingBox(pending) {
+        if (!pending.length) return '';
+        return '<div class="card" style="border:1px solid var(--gold,#d4af37);margin-bottom:14px"><h3 class="sub" style="margin-top:0">طلاب جدد بانتظار التفعيل (' + pending.length + ')</h3>' +
+            '<div class="meta" style="margin-bottom:8px">كمّل الصف والمقر من «تعديل»، وبعدين من تاب «كروت QR» دوس «إرسال واتساب» وابعتله كارته، وهو يمسح الـQR من حسابه فيتفعل.</div>' +
+            pending.map(function (s) {
+                return '<div class="row" style="justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)">' +
+                    '<span><b>' + esc(s.name) + '</b> <span class="meta" dir="ltr">' + esc(s.student_phone || '—') + '</span></span>' +
+                    '<span class="row" style="gap:6px">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button>' : '') +
+                    '<button class="btn btn--ghost btn--sm" data-gocards="1">الكارت</button></span></div>';
+            }).join('') + '</div>';
+    }
+
     function viewHome() {
-        const total = state.students.length;
-        const late = state.students.filter(function (s) { return s.fees_status === 'متأخر'; }).length;
-        const lateTotal = state.students.filter(function (s) { return s.fees_status === 'متأخر'; })
+        const active = state.students.filter(function (s) { return !isPendingStudent(s); });
+        const pending = state.students.filter(isPendingStudent);
+        const total = active.length;
+        const late = active.filter(function (s) { return s.fees_status === 'متأخر'; }).length;
+        const lateTotal = active.filter(function (s) { return s.fees_status === 'متأخر'; })
             .reduce(function (sum, s) { return sum + Number(s.fees_amount || 0); }, 0);
-        return '<h2 class="title">الرئيسية</h2>' +
+        return '<h2 class="title">الرئيسية</h2>' + pendingBox(pending) +
             '<div class="stats">' +
                 '<div class="stat"><div class="n">' + total + '</div><div class="l">طالب مسجل</div></div>' +
                 '<div class="stat"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div></div>' +
                 '<div class="stat"><div class="n">' + money(lateTotal) + '</div><div class="l">متأخرات</div></div>' +
-                '<div class="stat"><div class="n">' + state.groups.length + '</div><div class="l">مجموعة</div></div>' +
+                '<div class="stat"><div class="n">' + state.groups.filter(function (g) { return g.branch && g.days; }).length + '</div><div class="l">مجموعة</div></div>' +
             '</div>' +
-            (state.groups.length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
+            (state.groups.filter(function (g) { return g.branch && g.days; }).length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
                 '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th><th>متأخرين</th></tr></thead><tbody>' +
-                state.groups.map(function (g) {
+                state.groups.filter(function (g) { return g.branch && g.days; }).map(function (g) {
                     return '<tr><td>' + esc(placeLabel(g.branch)) + '</td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
                         '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
@@ -715,12 +730,12 @@
     }
 
     function viewStudents() {
-        const list = filteredStudents();
+        const list = filteredStudents().slice().sort(function (a, b) { return (isPendingStudent(b) ? 1 : 0) - (isPendingStudent(a) ? 1 : 0); });
         return '<h2 class="title">الطلاب</h2>' + filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
                 '<th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s) {
-                    return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(s.address || '') + '</div></td>' +
+                    return '<tr><td><b>' + esc(s.name) + '</b>' + (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '') + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
@@ -904,17 +919,17 @@
             '<div class="field"><label>موبايل الطالب</label><input type="tel" name="student_phone" dir="ltr" value="' + esc(s.student_phone || '') + '"></div>' +
             '<div class="field"><label>موبايل ولي الأمر</label><input type="tel" name="parent_phone" dir="ltr" value="' + esc(s.parent_phone || '') + '"></div>' +
             '</div><div class="grid2">' +
-            '<div class="field"><label>الصف</label><select name="grade">' + GRADES.map(function (g) {
+            '<div class="field"><label>الصف</label><select name="grade"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.grade ? '<option value="">— اختار —</option>' : '') + GRADES.map(function (g) {
                 return '<option value="' + esc(g) + '"' + (s.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
             }).join('') + '</select></div>' +
             '<div class="field"><label>الشعبة</label><input type="text" name="track" value="' + esc(s.track || '') + '" placeholder="علمي / أدبي"></div>' +
             '</div><div class="grid2">' +
             '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(s.college || '') + '"></div>' +
-            '<div class="field"><label>المقر</label><select name="branch">' + BRANCHES.map(function (b) {
+            '<div class="field"><label>المقر</label><select name="branch"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.branch ? '<option value="">— اختار —</option>' : '') + BRANCHES.map(function (b) {
                 return '<option value="' + esc(b) + '"' + (s.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
             }).join('') + '</select></div>' +
             '</div><div class="grid2">' +
-            '<div class="field"><label>الأيام</label><select name="days">' + DAY_GROUPS.map(function (d) {
+            '<div class="field"><label>الأيام</label><select name="days"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.days ? '<option value="">— اختار —</option>' : '') + DAY_GROUPS.map(function (d) {
                 return '<option value="' + esc(d) + '"' + (s.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div>' +
             '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((s.slot_time || '').slice(0, 5)) + '"></div>' +
@@ -939,11 +954,11 @@
                 address: String(fd.get('address') || '').trim() || null,
                 student_phone: String(fd.get('student_phone') || '').trim() || null,
                 parent_phone: String(fd.get('parent_phone') || '').trim() || null,
-                grade: String(fd.get('grade') || ''),
+                grade: String(fd.get('grade') || '') || null,
                 track: String(fd.get('track') || '').trim() || null,
                 college: String(fd.get('college') || '').trim() || null,
-                branch: String(fd.get('branch') || ''),
-                days: String(fd.get('days') || ''),
+                branch: String(fd.get('branch') || '') || null,
+                days: String(fd.get('days') || '') || null,
                 slot_time: String(fd.get('slot_time') || '') || null,
                 fees_amount: Number(fd.get('fees_amount') || 0),
                 fees_status: String(fd.get('fees_status') || 'متأخر'),
@@ -1073,6 +1088,9 @@
         if (mode) mode.addEventListener('click', function () {
             state.loginMode = mode.getAttribute('data-mode');
             renderLogin(state.loginMode);
+        });
+        app.querySelectorAll('[data-gocards]').forEach(function (btn) {
+            btn.addEventListener('click', function () { state.view = 'cards'; render(); });
         });
         const newStudent = app.querySelector('[data-act="new-student"]');
         if (newStudent) newStudent.addEventListener('click', function () { openStudentModal(null); });
@@ -1889,7 +1907,7 @@
         const marked = {};
         state.attendance.filter(function (a) { return a.session_title === state.sessionTitle; })
             .forEach(function (a) { marked[a.student_id] = true; });
-        const rest = state.students.filter(function (s) { return !marked[s.id]; });
+        const rest = state.students.filter(function (s) { return !marked[s.id] && !isPendingStudent(s); });
         if (!rest.length) { scanStatus('ok', 'كل الطلبة متسجلين خلاص.'); return; }
         if (!confirm('تسجيل غياب ' + rest.length + ' طالب مش متسجلين؟')) return;
         try {
