@@ -1342,7 +1342,7 @@
         }
 
         /* صورة الأستاذ في وسط الكود */
-        const psize = Math.round(total * 0.30);
+        const psize = Math.round(total * 0.24);
         const pcx = W / 2;
         const pcy = offY + total / 2;
         const pad = Math.max(7, Math.round(psize * 0.10));
