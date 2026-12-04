@@ -255,34 +255,57 @@
         bind();
     }
 
+    const STUDENT_ENABLED = false; // يتفعّل بعد موافقة الأستاذ على تعديل القاعدة
+
     function renderLogin(mode) {
-        const isSignup = mode === 'signup' || state.loginMode === 'signup';
-        state.loginMode = isSignup ? 'signup' : 'login';
+        if (mode === 'login' || mode === 'signup') state.loginMode = mode;
+        if (mode === 'staff' || mode === 'student') { state.loginRole = mode; state.loginMode = 'login'; }
+        if (!state.loginRole) { const q = new URLSearchParams(location.search).get('role'); if (q === 'student' || q === 'staff') state.loginRole = q; }
+        const role = state.loginRole || null;
+        const isSignup = state.loginMode === 'signup';
         const flashHtml = drawFlash();
-        app.innerHTML = '<div class="login">' + flashHtml +
-            '<h1>' + (isSignup ? 'تسجيل مشرف جديد' : 'دخول المنصة') + '</h1>' +
-            '<p class="lead">' + (isSignup
-                ? 'سجّل بياناتك، والأستاذ محمد هيفعّل حسابك بعد المراجعة.'
-                : 'ادخل إيميلك و الباسورد.') + '</p>' +
-            '<form id="authform">' +
-            (isSignup
-                ? '<div class="field"><label>الاسم بالكامل</label><input type="text" name="full_name" autocomplete="name" required></div>' +
-                  '<div class="field"><label>رقم الموبايل</label><input type="tel" name="phone" inputmode="tel" autocomplete="tel" required></div>'
-                : '') +
-            '<div class="field"><label>الإيميل</label><input type="email" name="email" autocomplete="username" dir="ltr" required></div>' +
-            '<div class="field"><label>الباسورد</label><input type="password" name="password" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" dir="ltr" required minlength="6"></div>' +
-            '<button class="btn btn--full" type="submit" id="authbtn">' + (isSignup ? 'تسجيل' : 'دخول') + '</button>' +
-            '</form>' +
-            '<div style="text-align:center;margin-top:14px">' +
-            (isSignup
-                ? '<button class="linkbtn" data-act="login-mode" data-mode="login">عندي حساب بالفعل — دخول</button>'
-                : '<button class="linkbtn" data-act="login-mode" data-mode="signup">تسجيل مشرف جديد</button>') +
-            '</div>' +
+        const picker = '<div class="rolepick">' +
+            '<button class="rolebtn' + (role === 'student' ? ' is-on' : '') + '" data-act="pick-role" data-role="student" type="button">تسجيل دخول طالب</button>' +
+            '<button class="rolebtn' + (role === 'staff' ? ' is-on' : '') + '" data-act="pick-role" data-role="staff" type="button">تسجيل دخول مشرف</button>' +
             '</div>';
+        let body = '';
+        if (role) {
+            const who = role === 'student' ? 'الطالب' : 'المشرف';
+            body = '<p class="lead">' + (isSignup
+                ? (role === 'student' ? 'سجّل حسابك بإيميلك وباسورد، وبعدها هتكتب كود كارتك.' : 'سجّل بياناتك، والأستاذ محمد هيفعّل حسابك بعد المراجعة.')
+                : 'ادخل إيميلك و الباسورد.') + '</p>' +
+                '<form id="authform">' +
+                (isSignup
+                    ? '<div class="field"><label>الاسم بالكامل</label><input type="text" name="full_name" autocomplete="name" required></div>' +
+                      '<div class="field"><label>رقم الموبايل</label><input type="tel" name="phone" inputmode="tel" autocomplete="tel" required></div>'
+                    : '') +
+                '<div class="field"><label>الإيميل</label><input type="email" name="email" autocomplete="username" dir="ltr" required></div>' +
+                '<div class="field"><label>الباسورد</label><input type="password" name="password" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" dir="ltr" required minlength="6"></div>' +
+                '<button class="btn btn--full" type="submit" id="authbtn">' + (isSignup ? 'تسجيل ' + who : 'دخول ' + who) + '</button>' +
+                '</form>' +
+                '<div style="text-align:center;margin-top:14px">' +
+                (isSignup
+                    ? '<button class="linkbtn" data-act="login-mode" data-mode="login">عندي حساب بالفعل — دخول</button>'
+                    : '<button class="linkbtn" data-act="login-mode" data-mode="signup">' + (role === 'student' ? 'تسجيل طالب جديد' : 'تسجيل مشرف جديد') + '</button>') +
+                '</div>';
+        } else {
+            body = '<p class="lead">اختار نوع الدخول.</p>';
+        }
+        app.innerHTML = '<div class="login">' + flashHtml +
+            '<h1>دخول المنصة</h1>' + picker + body + '</div>';
         bind();
+        app.querySelectorAll('[data-act="pick-role"]').forEach(function (btn) {
+            btn.addEventListener('click', function () { state.loginRole = btn.getAttribute('data-role'); state.loginMode = 'login'; renderLogin(); });
+        });
         const form = document.getElementById('authform');
+        if (!form) return;
         form.addEventListener('submit', async function (ev) {
             ev.preventDefault();
+            if (role === 'student' && !STUDENT_ENABLED) {
+                flash('info', 'تسجيل الطلاب لسه بيتجهز. هيشتغل قريبًا.');
+                renderLogin();
+                return;
+            }
             const btn = document.getElementById('authbtn');
             const fd = new FormData(form);
             btn.disabled = true;
