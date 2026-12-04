@@ -10,6 +10,15 @@
     const BRAND_LOGO = '7-brand-logo.png';
     const GRADES = ['الأول بكالوريا', 'الثاني بكالوريا', 'الثالث الثانوي'];
     const BRANCHES = ['التمليك', 'ش الجيش'];
+    const GRADE_LABELS = { 'الأول بكالوريا': 'الصف الأول بكالوريا', 'الثاني بكالوريا': 'الصف الثاني بكالوريا', 'الثالث الثانوي': 'الصف الثالث الثانوي' };
+    function gradeLabel(g) { return GRADE_LABELS[g] || g || ''; }
+    function placeLabel(b) {
+        if (!b) return '';
+        if (b === 'التمليك') return 'مقر التمليك';
+        if (b === 'ش الجيش') return 'مقر ش الجيش';
+        return b;
+    }
+    function whereLabel(g, b) { return [gradeLabel(g), placeLabel(b)].filter(Boolean).join(' — '); }
     const DAY_GROUPS = ['السبت والثلاثاء', 'الأحد والأربعاء', 'الإثنين والخميس'];
     const GRADE_KINDS = ['تسميع', 'امتحان'];
     const MSG_KINDS = ['غياب', 'درجة تسميع', 'درجة امتحان', 'عامة'];
@@ -370,7 +379,7 @@
 
     function branchesHtml(sec, grade) {
         return '<div class="branches">' +
-            '<div class="branches__title">فروع ' + esc(grade) + ' — ' + esc(sec.title) + '</div>' +
+            '<div class="branches__title">فروع ' + esc(gradeLabel(grade)) + ' — ' + esc(sec.title) + '</div>' +
             '<div class="bgrid">' + SUBJECTS.map(function (b) {
                 return '<button class="btile" type="button" data-branch="' + esc(sec.id) + '|' + esc(grade) + '|' + esc(b.name) + '"><span class="btile__img">' + b.icon + '</span>' + esc(b.name) + '</button>';
             }).join('') + '</div>' +
@@ -385,7 +394,7 @@
                 '<div class="ctile__note">' + esc(sec.note) + '</div>' +
                 '<div class="cgrid">' + GRADES.map(function (g) {
                     const key = sec.id + '|' + g;
-                    return '<button class="gtile' + (contentOpen === key ? ' is-open' : '') + '" type="button" data-content="' + esc(key) + '">' + esc(g) + '</button>';
+                    return '<button class="gtile' + (contentOpen === key ? ' is-open' : '') + '" type="button" data-content="' + esc(key) + '">' + esc(gradeLabel(g)) + '</button>';
                 }).join('') + '</div>' +
                 (function () {
                     const parts = String(contentOpen || '').split('|');
@@ -415,7 +424,7 @@
         const aLabel = { present: 'حاضر', absent: 'غايب' };
         app.innerHTML = '<div class="login" style="max-width:560px">' + drawFlash() +
             '<h1>' + esc(st.name || '') + '</h1>' +
-            '<p class="lead">' + esc([st.grade, st.branch].filter(Boolean).join(' — ')) + '</p>' +
+            '<p class="lead">' + esc(whereLabel(st.grade, st.branch)) + '</p>' +
             themeRowHtml() +
             '<h3 class="sub">المحتوى</h3>' +
             contentTilesHtml() +
@@ -611,9 +620,9 @@
                 '<div class="stat"><div class="n">' + state.groups.length + '</div><div class="l">مجموعة</div></div>' +
             '</div>' +
             (state.groups.length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
-                '<th>الفرع</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th><th>متأخرين</th></tr></thead><tbody>' +
+                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th><th>متأخرين</th></tr></thead><tbody>' +
                 state.groups.map(function (g) {
-                    return '<tr><td>' + esc(g.branch) + '</td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
+                    return '<tr><td>' + esc(placeLabel(g.branch)) + '</td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
                         '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">لسه مفيش مجموعات — أول ما تضيف طلاب هتظهر هنا.</div>');
@@ -629,9 +638,9 @@
 
     function filterBar() {
         return '<div class="row" style="margin-bottom:12px">' +
-            '<div class="field"><label>الفرع</label><select data-filter="branch">' +
-                '<option value="">كل الفروع</option>' + BRANCHES.map(function (b) {
-                    return '<option value="' + esc(b) + '"' + (state.filterBranch === b ? ' selected' : '') + '>' + esc(b) + '</option>';
+            '<div class="field"><label>المقر</label><select data-filter="branch">' +
+                '<option value="">كل المقرات</option>' + BRANCHES.map(function (b) {
+                    return '<option value="' + esc(b) + '"' + (state.filterBranch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
                 }).join('') + '</select></div>' +
             '<div class="field"><label>الأيام</label><select data-filter="days">' +
                 '<option value="">كل المواعيد</option>' + DAY_GROUPS.map(function (d) {
@@ -645,11 +654,11 @@
         const list = filteredStudents();
         return '<h2 class="title">الطلاب</h2>' + filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>الاسم</th><th>الصف</th><th>الفرع</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
+                '<th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s) {
                     return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(s.address || '') + '</div></td>' +
-                        '<td>' + esc(s.grade) + '<div class="meta">' + esc(s.track || '') + '</div></td>' +
-                        '<td>' + esc(s.branch) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
+                        '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || '') + '</div></td>' +
+                        '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
                         '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button>' : '') +
                         (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') + '</td></tr>';
@@ -666,10 +675,10 @@
                 '<div class="field"><label>التاريخ</label><input type="date" id="att-date" value="' + esc(state.sessionDate) + '"></div>' +
                 '<div class="field"><label>اسم الحصة</label><input type="text" id="att-title" value="' + esc(state.sessionTitle) + '" placeholder="مثال: حصة المراجعة"></div>' +
             '</div>' + filterBar() +
-            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>الفرع</th><th>الحالة</th><th>ولي الأمر</th></tr></thead><tbody>' +
+            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>المقر</th><th>الحالة</th><th>ولي الأمر</th></tr></thead><tbody>' +
                 list.map(function (s) {
                     const current = mark[s.student_id + '|' + state.sessionTitle] || '';
-                    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.branch) + '</td>' +
+                    return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(placeLabel(s.branch)) + '</td>' +
                         '<td><select data-att="' + esc(s.id) + '" style="max-width:170px">' +
                         '<option value="">— لسه —</option>' +
                         '<option value="present"' + (current === 'present' ? ' selected' : '') + '>حاضر</option>' +
@@ -715,7 +724,7 @@
             '<div class="stat"><div class="n">' + money(late.reduce(function (a, s) { return a + Number(s.fees_amount || 0); }, 0)) + '</div><div class="l">إجمالي المتأخرات</div></div></div>' +
             (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
                 list.map(function (s) {
-                    return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(s.grade) + ' — ' + esc(s.branch) + '</div></td>' +
+                    return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(whereLabel(s.grade, s.branch)) + '</div></td>' +
                         '<td>' + money(s.fees_amount) + '</td>' +
                         '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status) + '</span></td>' +
                         '<td>' + fmtDate(s.fees_paid_on) + '</td>' +
@@ -731,9 +740,9 @@
     function viewGroups() {
         return '<h2 class="title">المجموعات</h2>' +
             (state.groups.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>الفرع</th><th>الأيام</th><th>الميعاد</th><th>عدد الطلاب</th><th>متأخرين</th></tr></thead><tbody>' +
+                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>عدد الطلاب</th><th>متأخرين</th></tr></thead><tbody>' +
                 state.groups.map(function (g) {
-                    return '<tr><td><b>' + esc(g.branch) + '</b></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
+                    return '<tr><td><b>' + esc(placeLabel(g.branch)) + '</b></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
                         '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">لسه مفيش مجموعات.</div>');
@@ -832,13 +841,13 @@
             '<div class="field"><label>موبايل ولي الأمر</label><input type="tel" name="parent_phone" dir="ltr" value="' + esc(s.parent_phone || '') + '"></div>' +
             '</div><div class="grid2">' +
             '<div class="field"><label>الصف</label><select name="grade">' + GRADES.map(function (g) {
-                return '<option value="' + esc(g) + '"' + (s.grade === g ? ' selected' : '') + '>' + esc(g) + '</option>';
+                return '<option value="' + esc(g) + '"' + (s.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
             }).join('') + '</select></div>' +
             '<div class="field"><label>الشعبة</label><input type="text" name="track" value="' + esc(s.track || '') + '" placeholder="علمي / أدبي"></div>' +
             '</div><div class="grid2">' +
             '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(s.college || '') + '"></div>' +
-            '<div class="field"><label>الفرع</label><select name="branch">' + BRANCHES.map(function (b) {
-                return '<option value="' + esc(b) + '"' + (s.branch === b ? ' selected' : '') + '>' + esc(b) + '</option>';
+            '<div class="field"><label>المقر</label><select name="branch">' + BRANCHES.map(function (b) {
+                return '<option value="' + esc(b) + '"' + (s.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
             }).join('') + '</select></div>' +
             '</div><div class="grid2">' +
             '<div class="field"><label>الأيام</label><select name="days">' + DAY_GROUPS.map(function (d) {
@@ -1441,7 +1450,7 @@
 
         ctx.fillStyle = GREY;
         ctx.font = Math.round(W * 0.036) + 'px "Geeza Pro", Tahoma, sans-serif';
-        ctx.fillText([student.grade, student.branch].filter(Boolean).join(' — '), W / 2, yName + Math.round(W * 0.048) + Math.round(H * 0.012));
+        ctx.fillText(whereLabel(student.grade, student.branch), W / 2, yName + Math.round(W * 0.048) + Math.round(H * 0.012));
 
         return selfTest(canvas);
     }
