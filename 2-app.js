@@ -1273,7 +1273,7 @@
     /* ---------------- QR cards ---------------- */
 
     const CARD_W = 620;
-    const CARD_H = 960;
+    const CARD_H = 1262;
     const QR_BOX = 620;
 
     function logoSource() {
@@ -1306,19 +1306,17 @@
         const ctx = canvas.getContext('2d');
         const photo = await loadImage(TEACHER_PHOTO);
         const logo = await loadImage(BRAND_LOGO);
-        const pr = 56;
-        const footTop = QR_BOX;
-        const pcy = footTop + 26 + pr;
-        const lw = 236;
-        const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
-        const logoY = pcy + pr + 26;
-        const nameY = logoY + lh + 22;
-        const gradeY = nameY + 42;
-        const cardH = gradeY + 48;
-        canvas.width = CARD_W;
-        canvas.height = cardH;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, CARD_W, cardH);
+        const W = CARD_W;
+        const H = CARD_H;
+        canvas.width = W;
+        canvas.height = H;
+        const CREAM = '#fdf8ef';
+        const GOLD = '#d4af37';
+        const RED = '#c8102e';
+        const INK = '#14100c';
+        const GREY = '#5b5045';
+        ctx.fillStyle = CREAM;
+        ctx.fillRect(0, 0, W, H);
 
         let qr = null;
         try {
@@ -1330,82 +1328,120 @@
         }
         const count = qr.getModuleCount();
         const quiet = 4;
-        const cell = Math.floor(QR_BOX / (count + quiet * 2));
+        const qrBox = Math.round(W * 0.725);
+        const qrTop = Math.round(H * 0.052);
+        const cell = Math.floor(qrBox / (count + quiet * 2));
         const total = cell * (count + quiet * 2);
-        const off = Math.floor((QR_BOX - total) / 2);
+        const offX = Math.round((W - total) / 2);
+        const offY = qrTop + Math.round((qrBox - total) / 2);
         ctx.fillStyle = '#0d0d0d';
         for (let r = 0; r < count; r++) {
             for (let c = 0; c < count; c++) {
-                if (qr.isDark(r, c)) ctx.fillRect(off + (c + quiet) * cell, off + (r + quiet) * cell, cell, cell);
+                if (qr.isDark(r, c)) ctx.fillRect(offX + (c + quiet) * cell, offY + (r + quiet) * cell, cell, cell);
             }
         }
 
-        const psize = Math.round(total * ((window.__PHOTO_SCALE != null) ? window.__PHOTO_SCALE : 0.22));
-        const shiftX = (window.__PHOTO_SHIFT != null) ? window.__PHOTO_SHIFT : 24;
-        const scaleF = (window.__PHOTO_SCALE != null) ? window.__PHOTO_SCALE : 0.22;
-        const px = Math.round((CARD_W - psize) / 2 + shiftX);
-        const py = Math.round((QR_BOX - psize) / 2);
-        const pad = Math.max(6, Math.round(psize * 0.09));
+        /* صورة الأستاذ في وسط الكود */
+        const psize = Math.round(total * 0.30);
+        const pcx = W / 2;
+        const pcy = offY + total / 2;
+        const pad = Math.max(7, Math.round(psize * 0.10));
         ctx.fillStyle = '#ffffff';
-        roundRect(ctx, px - pad, py - pad, psize + pad * 2, psize + pad * 2, Math.round(psize * 0.18));
+        ctx.beginPath();
+        ctx.arc(pcx, pcy, psize / 2 + pad, 0, Math.PI * 2);
         ctx.fill();
         ctx.save();
         ctx.beginPath();
-        ctx.arc(px + psize / 2, py + psize / 2, psize / 2, 0, Math.PI * 2);
+        ctx.arc(pcx, pcy, psize / 2, 0, Math.PI * 2);
         ctx.closePath();
         ctx.clip();
         if (photo) {
-            ctx.drawImage(photo, px, py, psize, psize);
+            ctx.drawImage(photo, pcx - psize / 2, pcy - psize / 2, psize, psize);
         } else {
             ctx.fillStyle = '#efe3c8';
-            ctx.fillRect(px, py, psize, psize);
-            ctx.fillStyle = '#7a6a4f';
-            ctx.font = 'bold ' + Math.round(psize * 0.42) + 'px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('م', px + psize / 2, py + psize / 2);
+            ctx.fillRect(pcx - psize / 2, pcy - psize / 2, psize, psize);
         }
         ctx.restore();
 
-        ctx.fillStyle = '#d4af37';
-        ctx.fillRect(CARD_W / 2 - 60, footTop + 8, 120, 3);
+        /* الصندوق الذهبي اللي تحت */
+        const boxX = Math.round(W * 0.042);
+        const boxW = W - boxX * 2;
+        const boxY = Math.round(H * 0.482);
+        const boxH = H - boxY - Math.round(H * 0.028);
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = Math.max(2, Math.round(W * 0.004));
+        roundRect(ctx, boxX, boxY, boxW, boxH, Math.round(W * 0.028));
+        ctx.stroke();
 
-        const portrait = photo;
-        if (portrait) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(CARD_W / 2, pcy, pr, 0, Math.PI * 2);
-            ctx.closePath();
-            ctx.clip();
-            ctx.drawImage(portrait, CARD_W / 2 - pr, pcy - pr, pr * 2, pr * 2);
-            ctx.restore();
-        }
+        /* صورة الأستاذ في دايرة بحدود ذهبية */
+        const r2 = Math.round(W * 0.095);
+        const c2y = boxY + Math.round(boxH * 0.085) + r2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(W / 2, c2y, r2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        if (photo) ctx.drawImage(photo, W / 2 - r2, c2y - r2, r2 * 2, r2 * 2);
+        else { ctx.fillStyle = '#efe3c8'; ctx.fillRect(W / 2 - r2, c2y - r2, r2 * 2, r2 * 2); }
+        ctx.restore();
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = Math.max(2, Math.round(W * 0.004));
+        ctx.beginPath();
+        ctx.arc(W / 2, c2y, r2, 0, Math.PI * 2);
+        ctx.stroke();
 
-        if (logo) {
-            ctx.drawImage(logo, Math.round((CARD_W - lw) / 2), logoY, lw, lh);
-        }
+        /* اللوجو */
+        const lw = Math.round(W * 0.75);
+        const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
+        const logoY = c2y + r2 + Math.round(H * 0.012);
+        if (logo) ctx.drawImage(logo, Math.round((W - lw) / 2), logoY, lw, lh);
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillStyle = '#14100c';
-        ctx.font = 'bold 32px "Geeza Pro", Tahoma, sans-serif';
-        ctx.fillText(String(student.name || '').slice(0, 34), CARD_W / 2, nameY);
-        ctx.fillStyle = '#5b5045';
-        ctx.font = '21px "Geeza Pro", Tahoma, sans-serif';
-        ctx.fillText([student.grade, student.branch].filter(Boolean).join(' — '), CARD_W / 2, gradeY);
-        if (student.photo_url) {
-            const sp = await loadImage(student.photo_url);
-            if (sp) {
-                const r = 26;
-                ctx.save();
-                ctx.beginPath();
-                ctx.arc(CARD_W - 34, footTop + 40, r, 0, Math.PI * 2);
-                ctx.closePath();
-                ctx.clip();
-                ctx.drawImage(sp, CARD_W - 34 - r, footTop + 40 - r, r * 2, r * 2);
-                ctx.restore();
-            }
-        }
+        const ySub = logoY + lh + Math.round(H * 0.012);
+        ctx.fillStyle = RED;
+        ctx.font = 'bold ' + Math.round(W * 0.036) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.fillText('أستاذ اللغة العربية للثانوية العامة والبكالوريا', W / 2, ySub);
+
+        /* أيقونات فيسبوك ويوتيوب */
+        const ico = Math.round(W * 0.058);
+        const gap = Math.round(W * 0.028);
+        const yIco = ySub + Math.round(H * 0.028);
+        const cx1 = W / 2 - (ico + gap) / 2;
+        const cx2 = W / 2 + (ico + gap) / 2;
+        const icy = yIco + ico / 2;
+        [cx1, cx2].forEach(function (cx) {
+            ctx.fillStyle = RED;
+            ctx.beginPath();
+            ctx.arc(cx, icy, ico / 2, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold ' + Math.round(ico * 0.62) + 'px Georgia, serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('f', cx1, icy + 1);
+        ctx.beginPath();
+        const tri = ico * 0.26;
+        ctx.moveTo(cx2 - tri * 0.55, icy - tri);
+        ctx.lineTo(cx2 - tri * 0.55, icy + tri);
+        ctx.lineTo(cx2 + tri * 0.85, icy);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.textBaseline = 'top';
+        const yEn = yIco + ico + Math.round(H * 0.012);
+        ctx.fillStyle = RED;
+        ctx.font = 'bold ' + Math.round(W * 0.033) + 'px Arial, sans-serif';
+        ctx.fillText('Mohamed AL madkhoum', W / 2, yEn);
+
+        const yName = yEn + Math.round(W * 0.033) + Math.round(H * 0.014);
+        ctx.fillStyle = INK;
+        ctx.font = 'bold ' + Math.round(W * 0.048) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.fillText(String(student.name || '').slice(0, 34), W / 2, yName);
+
+        ctx.fillStyle = GREY;
+        ctx.font = Math.round(W * 0.036) + 'px "Geeza Pro", Tahoma, sans-serif';
+        ctx.fillText([student.grade, student.branch].filter(Boolean).join(' — '), W / 2, yName + Math.round(W * 0.048) + Math.round(H * 0.012));
 
         return selfTest(canvas);
     }
