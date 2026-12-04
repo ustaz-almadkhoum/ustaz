@@ -785,10 +785,10 @@
                 '<div class="stat"><div class="n">' + state.groups.filter(function (g) { return g.branch && g.days; }).length + '</div><div class="l">مجموعة</div></div>' +
             '</div>' +
             (state.groups.filter(function (g) { return g.branch && g.days; }).length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
-                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th><th>متأخرين</th></tr></thead><tbody>' +
+                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th>' + (isOwner() ? '<th>متأخرين</th>' : '') + '</tr></thead><tbody>' +
                 state.groups.filter(function (g) { return g.branch && g.days; }).map(function (g) {
                     return '<tr><td>' + esc(placeLabel(g.branch)) + '</td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
-                        '</td><td>' + esc(g.students) + '</td><td>' + esc(g.late_fees) + '</td></tr>';
+                        '</td><td>' + esc(g.students) + '</td>' + (isOwner() ? '<td>' + esc(g.late_fees) + '</td>' : '') + '</tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">لسه مفيش مجموعات — أول ما تضيف طلاب هتظهر هنا.</div>');
     }
