@@ -11,6 +11,14 @@
     const BRAND_LOGO = '7-brand-logo.png';
     const GRADES = ['الأول بكالوريا', 'الثاني بكالوريا', 'الثالث الثانوي'];
     const BRANCHES = ['التمليك', 'ش الجيش'];
+    const MASAR_OPTIONS = ['الطب وعلوم الحياة', 'الهندسة وعلوم الحاسب', 'الآداب والفنون', 'إدارة الأعمال'];
+    const SHEBA_OPTIONS = ['علمي', 'أدبي'];
+    function isThanawi(g) { return g === 'الثالث الثانوي'; }
+    function opts(list, cur) {
+        const all = list.slice();
+        if (cur && all.indexOf(cur) === -1) all.unshift(cur);
+        return all.map(function (v) { return '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('');
+    }
     const GRADE_LABELS = { 'الأول بكالوريا': 'الصف الأول بكالوريا', 'الثاني بكالوريا': 'الصف الثاني بكالوريا', 'الثالث الثانوي': 'الصف الثالث الثانوي' };
     function gradeLabel(g) { return GRADE_LABELS[g] || g || ''; }
     function placeLabel(b) {
@@ -359,8 +367,8 @@
             '<div class="field"><label>الصف</label><select name="grade" required><option value="">— اختار —</option>' + GRADES.map(function (g) {
                 return '<option value="' + esc(g) + '"' + (sp.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
             }).join('') + '</select></div>' +
-            '<div class="field"><label>المسار</label><input type="text" name="track" value="' + esc(sp.track || '') + '" placeholder="علمي / أدبي" required></div>' +
-            '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(sp.college || '') + '" required></div>' +
+            '<div class="field" id="fld-masar"><label>المسار (خاص بطلاب البكالوريا)</label><select name="masar"><option value="">— اختار —</option>' + opts(MASAR_OPTIONS, sp.college || '') + '</select></div>' +
+            '<div class="field" id="fld-sheba"><label>الشعبة (خاص بطلاب الثانوية العامة)</label><select name="sheba"><option value="">— اختار —</option>' + opts(SHEBA_OPTIONS, sp.track || '') + '</select></div>' +
             '<div class="field"><label>المقر</label><select name="branch" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
                 return '<option value="' + esc(b) + '"' + (sp.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
             }).join('') + '</select></div>' +
@@ -370,10 +378,21 @@
         const form = document.getElementById('pform');
         const go = document.getElementById('pform-go');
         const phoneOk = function (v) { return /^[0-9+ ]{8,16}$/.test(String(v || '').trim()); };
+        const fldMasar = document.getElementById('fld-masar');
+        const fldSheba = document.getElementById('fld-sheba');
+        const syncTrackFields = function () {
+            const fd0 = new FormData(form);
+            const g0 = String(fd0.get('grade') || '');
+            const than0 = isThanawi(g0);
+            fldMasar.style.display = (g0 && !than0) ? '' : 'none';
+            fldSheba.style.display = (g0 && than0) ? '' : 'none';
+            return { g: g0, than: than0, fd: fd0 };
+        };
         const check = function () {
-            const fd = new FormData(form);
+            const st = syncTrackFields();
+            const fd = st.fd;
             const ok = String(fd.get('address') || '').trim() && phoneOk(fd.get('student_phone')) && phoneOk(fd.get('parent_phone')) &&
-                String(fd.get('grade') || '') && String(fd.get('track') || '').trim() && String(fd.get('college') || '').trim() && String(fd.get('branch') || '');
+                st.g && (st.than ? String(fd.get('sheba') || '') : String(fd.get('masar') || '')) && String(fd.get('branch') || '');
             go.disabled = !ok;
         };
         form.addEventListener('input', check);
@@ -386,10 +405,12 @@
             go.disabled = true;
             const fd = new FormData(form);
             try {
+                const gSel = String(fd.get('grade'));
+                const thanSel = isThanawi(gSel);
                 const r = await sb.rpc('student_submit_profile', {
                     p_address: String(fd.get('address')).trim(), p_student_phone: String(fd.get('student_phone')).trim(),
-                    p_parent_phone: String(fd.get('parent_phone')).trim(), p_grade: String(fd.get('grade')),
-                    p_track: String(fd.get('track')).trim(), p_college: String(fd.get('college')).trim(), p_branch: String(fd.get('branch'))
+                    p_parent_phone: String(fd.get('parent_phone')).trim(), p_grade: gSel,
+                    p_track: thanSel ? String(fd.get('sheba')).trim() : '', p_college: thanSel ? '' : String(fd.get('masar')).trim(), p_branch: String(fd.get('branch'))
                 });
                 if (r.error) throw r.error;
                 if (!r.data) { flash('err', 'بياناتك اتسجلت قبل كده.'); }
@@ -799,7 +820,7 @@
                 '<th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s) {
                     return '<tr><td><b>' + esc(s.name) + '</b>' + (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '') + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
-                        '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || '') + '</div></td>' +
+                        '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
                         '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button>' : '') +
@@ -985,9 +1006,9 @@
             '<div class="field"><label>الصف</label><select name="grade"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.grade ? '<option value="">— اختار —</option>' : '') + GRADES.map(function (g) {
                 return '<option value="' + esc(g) + '"' + (s.grade === g ? ' selected' : '') + '>' + esc(gradeLabel(g)) + '</option>';
             }).join('') + '</select></div>' +
-            '<div class="field"><label>المسار</label><input type="text" name="track" value="' + esc(s.track || '') + '" placeholder="علمي / أدبي"></div>' +
+            '<div class="field" id="m-fld-masar"><label>المسار (خاص بطلاب البكالوريا)</label><select name="masar"><option value="">— اختار —</option>' + opts(MASAR_OPTIONS, s.college || '') + '</select></div>' +
+            '<div class="field" id="m-fld-sheba"><label>الشعبة (خاص بطلاب الثانوية العامة)</label><select name="sheba"><option value="">— اختار —</option>' + opts(SHEBA_OPTIONS, s.track || '') + '</select></div>' +
             '</div><div class="grid2">' +
-            '<div class="field"><label>الكلية المرغوبة</label><input type="text" name="college" value="' + esc(s.college || '') + '"></div>' +
             '<div class="field"><label>المقر</label><select name="branch"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.branch ? '<option value="">— اختار —</option>' : '') + BRANCHES.map(function (b) {
                 return '<option value="' + esc(b) + '"' + (s.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
             }).join('') + '</select></div>' +
@@ -1009,17 +1030,28 @@
         wrap.addEventListener('click', function (ev) {
             if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
         });
+        const modalGrade = wrap.querySelector('[name=grade]');
+        const syncModalTrack = function () {
+            const g = String(modalGrade.value || '');
+            const than = isThanawi(g);
+            wrap.querySelector('#m-fld-masar').style.display = (g && !than) ? '' : 'none';
+            wrap.querySelector('#m-fld-sheba').style.display = (g && than) ? '' : 'none';
+        };
+        modalGrade.addEventListener('change', syncModalTrack);
+        syncModalTrack();
         wrap.querySelector('#sform').addEventListener('submit', async function (ev) {
             ev.preventDefault();
             const fd = new FormData(ev.target);
+            const mGrade = String(fd.get('grade') || '');
+            const mThan = isThanawi(mGrade);
             const payload = {
                 name: String(fd.get('name') || '').trim(),
                 address: String(fd.get('address') || '').trim() || null,
                 student_phone: String(fd.get('student_phone') || '').trim() || null,
                 parent_phone: String(fd.get('parent_phone') || '').trim() || null,
-                grade: String(fd.get('grade') || '') || null,
-                track: String(fd.get('track') || '').trim() || null,
-                college: String(fd.get('college') || '').trim() || null,
+                grade: mGrade || null,
+                track: mThan ? (String(fd.get('sheba') || '').trim() || null) : null,
+                college: mThan ? null : (String(fd.get('masar') || '').trim() || null),
                 branch: String(fd.get('branch') || '') || null,
                 days: String(fd.get('days') || '') || null,
                 slot_time: String(fd.get('slot_time') || '') || null,
