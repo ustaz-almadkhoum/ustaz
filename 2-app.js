@@ -1338,17 +1338,16 @@
             return 'مش قادر أولّد الكود';
         }
         const count = qr.getModuleCount();
-        const quiet = 4;
-        const qrBox = Math.round(W * 0.725);
         const qrTop = Math.round(H * 0.0674);
-        const cell = Math.floor(qrBox / (count + quiet * 2));
-        const total = cell * (count + quiet * 2);
+        const targetDark = Math.round(W * 0.7258);
+        const cell = Math.max(2, Math.floor(targetDark / count));
+        const total = cell * count;
         const offX = Math.round((W - total) / 2);
-        const offY = qrTop + Math.round((qrBox - total) / 2);
+        const offY = qrTop;
         ctx.fillStyle = '#0d0d0d';
         for (let r = 0; r < count; r++) {
             for (let c = 0; c < count; c++) {
-                if (qr.isDark(r, c)) ctx.fillRect(offX + (c + quiet) * cell, offY + (r + quiet) * cell, cell, cell);
+                if (qr.isDark(r, c)) ctx.fillRect(offX + c * cell, offY + r * cell, cell, cell);
             }
         }
 
