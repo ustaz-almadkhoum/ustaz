@@ -1617,7 +1617,7 @@
             '<button class="btn" data-act="cam-start">افتح الكاميرا</button>' +
             '<button class="btn btn--ghost" data-act="cam-stop">قفل الكاميرا</button>' +
             '</div>' +
-            '<div id="scan-status" class="msg msg--info">جاهز للمسح — اضغط «افتح الكاميرا» وقرّب كارت الطالب.</div>' +
+            '<div id="scan-status" class="msg msg--info">جاهز للمسح — اضغط «افتح الكاميرا» وقرّب كارت الطالب. أول مرة المتصفح هيسأل عن إذن الكاميرا، اختار «سماح». ولو مش فتحت، استخدم «تسجيل يدوي» تحت.</div>' +
             '</div>' +
             '<div class="card"><h4>تسجيل يدوي</h4><form id="scanform" class="row">' +
             '<div class="field"><label>الطالب</label><select name="student_id">' +
@@ -1690,18 +1690,56 @@
         }
     }
 
+    function cameraErrorText(error) {
+        const name = String((error && error.name) || '');
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+            return 'المتصفح رفض إذن الكاميرا. من جوجل كروم على الأندرويد: دوس على علامة القفل 🔒 (أو أيقونة الإعدادات) جنب عنوان الموقع ← «الأذونات» ← «الكاميرا» ← «سماح»، وبعدين دوس «افتح الكاميرا» تاني. ولو لسه بيرفض، اقفل التاب وافتح المنصة من جديد واسمح بالكاميرا أول ما يسأل. ولو انت فاتح المنصة من جوه واتساب، افتحها في كروم: دوس على ⋮ فوق يمين ← «فتح في المتصفح»، لأن كاميرا الويب في متصفح واتساب غالبًا ممنوعة. وتقدر تسجل الحضور من «تسجيل يدوي» تحت في أي وقت.';
+        }
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            return 'مفيش كاميرا متاحة على الجهاز ده. استخدم «تسجيل يدوي» تحت.';
+        }
+        if (name === 'NotReadableError' || name === 'TrackStartError') {
+            return 'الكاميرا مشغولة بتطبيق تاني (زي تطبيق الكاميرا أو واتساب). اقفله ودوس «افتح الكاميرا» تاني.';
+        }
+        if (name === 'OverconstrainedError') {
+            return 'الكاميرا مش بتدعم الإعدادات المطلوبة — بنحاول تاني بإعدادات أوسع.';
+        }
+        return 'مش قادر أفتح الكاميرا' + (error && error.message ? ' (' + error.message + ')' : '') + '. استخدم «تسجيل يدوي» تحت.';
+    }
+
     async function startCamera() {
         const video = document.getElementById('scan-video');
         if (!video) return;
-        try {
-            scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        } catch (error) {
-            scanStatus('err', 'مش قادر أفتح الكاميرا: ' + (error && error.message ? error.message : '') + ' — استخدم التسجيل اليدوي.');
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            scanStatus('err', 'المتصفح مش بيسمح بالكاميرا على الصفحة دي (لازم الرابط يبدأ بـ https). افتح المنصة من رابط https، وفي الوقت الحالي استخدم «تسجيل يدوي» تحت.');
             return;
         }
+        let stream = null;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        } catch (error) {
+            const name = String((error && error.name) || '');
+            if (name === 'OverconstrainedError') {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                } catch (error2) {
+                    scanStatus('err', cameraErrorText(error2));
+                    return;
+                }
+            } else {
+                scanStatus('err', cameraErrorText(error));
+                return;
+            }
+        }
+        scanStream = stream;
         video.srcObject = scanStream;
         video.classList.add('on');
-        try { await video.play(); } catch (error) { /* ignore */ }
+        try {
+            await video.play();
+        } catch (error) {
+            scanStatus('err', 'الكاميرا اتفتحت بس المتصفح مش عارف يعرض الصورة. دوس «قفل الكاميرا» وبعدين «افتح الكاميرا» تاني، أو استخدم «تسجيل يدوي» تحت.');
+            return;
+        }
         scanStatus('info', 'الكاميرا شغالة — قرّب كارت الطالب من الكاميرا.');
         const canvas = document.createElement('canvas');
         const tick = function () {
