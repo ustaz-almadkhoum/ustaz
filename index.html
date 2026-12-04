@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-v="1796402866">
+<html lang="ar" dir="rtl" data-v="1796403005">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0d">
 <title>منصة الأستاذ محمد المدخوم</title>
-<link rel="icon" href="9-icon.png?v=1796402866">
-<link rel="apple-touch-icon" href="9-icon.png?v=1796402866">
-<link rel="stylesheet" href="3-style.css?v=1796402866">
+<link rel="icon" href="9-icon.png?v=1796403005">
+<link rel="apple-touch-icon" href="9-icon.png?v=1796403005">
+<link rel="stylesheet" href="3-style.css?v=1796403005">
 <script>
 /* تحديث تلقائي: لو في نسخة أحدث على السيرفر، الصفحة تنزّلها لوحدها بدل ما تفضل قديمة في الكاش */
 (function () {
@@ -16,7 +16,7 @@
         if (!cur || !window.fetch) return;
         fetch('index.html?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (txt) {
             var m = txt.match(/\?v=(\d{6,})/);
-            if (m && m[1] !== cur) { location.replace(location.pathname + '?v=' + m[1]); }
+            if (m && Number(m[1]) > Number(cur)) { location.replace(location.pathname + '?v=' + m[1]); }
         }).catch(function () {});
     } catch (e) {}
 })();
@@ -35,9 +35,9 @@
     </div>
 </div>
 
-<script src="5-qrcode.js?v=1796402866"></script>
-<script src="4-jsQR.js?v=1796402866"></script>
-<script src="6-supabase.js?v=1796402866"></script>
-<script src="2-app.js?v=1796402866"></script>
+<script src="5-qrcode.js?v=1796403005"></script>
+<script src="4-jsQR.js?v=1796403005"></script>
+<script src="6-supabase.js?v=1796403005"></script>
+<script src="2-app.js?v=1796403005"></script>
 </body>
 </html>
