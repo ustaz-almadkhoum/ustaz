@@ -627,7 +627,7 @@
                 '<div class="field"><label>نص الرسالة</label><textarea name="body" rows="3" required></textarea></div>' +
                 '<button class="btn" type="submit">حفظ في السجل</button>' +
                 '</form></div>' : '') +
-            (state.messages.length ? '<h3 class="sub">آخر الرسائل</h3>' +
+            (!can('view') ? '<div class="msg msg--info">سجل الرسائل مش متاح لحسابك. الأستاذ محمد هو اللي يفعّل خيار «يشوف» للمشرفين، ولو محتاج تشوف السجل كلّمه.</div>' : state.messages.length ? '<h3 class="sub">آخر الرسائل</h3>' +
                 state.messages.map(function (m) {
                     return '<div class="card"><h4>' + esc(names[m.student_id] || 'بدون طالب') + ' — ' + esc(m.kind) + '</h4>' +
                         '<div class="meta">' + esc(m.body) + '<br>' + fmtDate(String(m.sent_at).slice(0, 10)) + '</div>' +
