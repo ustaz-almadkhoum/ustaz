@@ -1338,7 +1338,7 @@
         const count = qr.getModuleCount();
         const quiet = 4;
         const qrBox = Math.round(W * 0.725);
-        const qrTop = Math.round(H * 0.052);
+        const qrTop = Math.round(H * 0.0674);
         const cell = Math.floor(qrBox / (count + quiet * 2));
         const total = cell * (count + quiet * 2);
         const offX = Math.round((W - total) / 2);
@@ -1373,13 +1373,13 @@
         ctx.restore();
 
         /* الصندوق الذهبي اللي تحت */
-        const boxX = Math.round(W * 0.042);
-        const boxW = W - boxX * 2;
-        const boxY = Math.round(H * 0.482);
-        const boxH = H - boxY - Math.round(H * 0.028);
+        const boxX = Math.round(W * 0.0371);
+        const boxW = Math.round(W * 0.925);
+        const boxY = Math.round(H * 0.5016);
+        const boxH = H - boxY - Math.round(H * 0.0186);
         ctx.strokeStyle = GOLD;
         ctx.lineWidth = Math.max(2, Math.round(W * 0.004));
-        roundRect(ctx, boxX, boxY, boxW, boxH, Math.round(W * 0.028));
+        roundRect(ctx, boxX, boxY, boxW, boxH, Math.round(W * 0.022));
         ctx.stroke();
 
         /* صورة الأستاذ في دايرة بحدود ذهبية */
