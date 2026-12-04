@@ -340,11 +340,74 @@
         const name = (state.session.user.user_metadata && state.session.user.user_metadata.full_name) || '';
         app.innerHTML = '<div class="login">' + drawFlash() +
             '<h1>أهلًا ' + esc(name) + '</h1>' +
-            '<p class="lead">اكتب الكود المطبوع على كارتك (نفس اللي جوه الـQR) عشان نربط حسابك ببياناتك.</p>' +
-            '<form id="claimform"><div class="field"><label>كود الكارت</label><input type="text" name="code" dir="ltr" required placeholder="USTAZ|..."></div>' +
+            '<p class="lead">امسح الـQR اللي على كارتك بالكاميرا عشان نربط حسابك ببياناتك.</p>' +
+            '<div class="card" style="margin-bottom:12px"><button class="btn btn--full" type="button" id="claim-cam">امسح الـQR بالكاميرا</button>' +
+            '<video id="claim-video" playsinline muted style="display:none;width:100%;border-radius:12px;background:#000;margin-top:10px"></video>' +
+            '<div id="claim-status" class="msg msg--info" style="margin-top:10px">دوس «امسح الـQR بالكاميرا» وقرّب الكاميرا من الـQR اللي على كارتك، وهنربط حسابك لوحدنا. أو ارفع صورة الكارت:</div>' +
+            '<label class="btn btn--ghost btn--full" style="text-align:center;cursor:pointer;margin-top:6px">اختار صورة الكارت من جهازك<input type="file" id="claim-file" accept="image/*" style="display:none"></label></div>' +
+            '<form id="claimform"><div class="field"><label>أو اكتب الكود (لو الأستاذ بعتهولك)</label><input type="text" name="code" dir="ltr" required placeholder="USTAZ|..."></div>' +
             '<button class="btn btn--full" type="submit">ربط الحساب</button></form>' +
             '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
         bind();
+        async function doClaim(code) {
+            try {
+                const r = await sb.rpc('claim_student', { code: code });
+                if (r.error) throw r.error;
+                if (!r.data) { flash('err', 'الكود غلط أو الكارت ده مربوط بحساب تاني. اتأكد من الكود أو كلّم الأستاذ.'); stopClaimCam(); renderClaim(); return; }
+                stopClaimCam();
+                await loadStaff();
+                render();
+            } catch (error) { flash('err', errText(error)); stopClaimCam(); renderClaim(); }
+        }
+        let claimStream = null, claimRAF = null, claimBusy = false;
+        function claimMsg(kind, t) { const e = document.getElementById('claim-status'); if (e) { e.className = 'msg msg--' + kind; e.textContent = t; } }
+        function stopClaimCam() {
+            if (claimRAF) { cancelAnimationFrame(claimRAF); claimRAF = null; }
+            if (claimStream) { claimStream.getTracks().forEach(function (t) { t.stop(); }); claimStream = null; }
+        }
+        function claimFromText(txt) {
+            if (claimBusy) return;
+            if (String(txt).indexOf('USTAZ|') !== 0) { claimMsg('err', 'ده QR تاني مش بتاع كارت الطالب. جرّب كارتك.'); return; }
+            claimBusy = true; stopClaimCam(); claimMsg('info', 'تم قراءة الكارت… بنربط حسابك.');
+            doClaim(String(txt).trim());
+        }
+        const camBtn = document.getElementById('claim-cam');
+        if (camBtn) camBtn.addEventListener('click', async function () {
+            const video = document.getElementById('claim-video');
+            if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { claimMsg('err', 'المتصفح مش بيسمح بالكاميرا هنا. افتح المنصة في كروم، أو استخدم «اختار صورة الكارت».'); return; }
+            try {
+                try { claimStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+                catch (e1) { claimStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+                video.srcObject = claimStream; video.style.display = 'block'; await video.play();
+            } catch (error) { claimMsg('err', cameraErrorText(error)); return; }
+            claimMsg('info', 'الكاميرا شغالة — قرّب الـQR بتاع كارتك.');
+            const cv = document.createElement('canvas');
+            const tick = function () {
+                if (!claimStream) return;
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    cv.width = video.videoWidth; cv.height = video.videoHeight;
+                    const cx = cv.getContext('2d'); cx.drawImage(video, 0, 0, cv.width, cv.height);
+                    try { const im = cx.getImageData(0, 0, cv.width, cv.height); const c = window.jsQR(im.data, im.width, im.height, { inversionAttempts: 'dontInvert' }); if (c && c.data) claimFromText(c.data); } catch (e) { /* keep scanning */ }
+                }
+                claimRAF = requestAnimationFrame(tick);
+            };
+            tick();
+        });
+        const fileIn = document.getElementById('claim-file');
+        if (fileIn) fileIn.addEventListener('change', function () {
+            const f = fileIn.files && fileIn.files[0]; if (!f) return;
+            const img = new Image();
+            img.onload = function () {
+                const cv = document.createElement('canvas'); const sc = Math.min(1, 1600 / Math.max(img.width, img.height));
+                cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+                const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, cv.width, cv.height);
+                const im = cx.getImageData(0, 0, cv.width, cv.height);
+                const c = window.jsQR(im.data, im.width, im.height, { inversionAttempts: 'attemptBoth' });
+                if (c && c.data) claimFromText(c.data); else claimMsg('err', 'ماقدرناش نقرا الـQR من الصورة دي. جرّب صورة أوضح أو استخدم الكاميرا.');
+            };
+            img.onerror = function () { claimMsg('err', 'الصورة مش بتفتح. جرّب صورة تانية.'); };
+            img.src = URL.createObjectURL(f);
+        });
         document.getElementById('claimform').addEventListener('submit', async function (ev) {
             ev.preventDefault();
             const code = String(new FormData(ev.target).get('code') || '').trim();
@@ -1093,6 +1156,9 @@
                 }, 80);
             });
         });
+        app.querySelectorAll('[data-sendcode]').forEach(function (btn) {
+            btn.addEventListener('click', function () { sendCode(btn.getAttribute('data-sendcode')); });
+        });
         app.querySelectorAll('[data-sendcard]').forEach(function (btn) {
             btn.addEventListener('click', function () { shareCard(btn.getAttribute('data-sendcard')); });
         });
@@ -1555,6 +1621,17 @@
         return url;
     }
 
+    function sendCode(id) {
+        const s = state.students.find(function (x) { return x.id === id; });
+        if (!s) return;
+        const num = waPhone(s.student_phone || s.parent_phone);
+        if (!num) { flash('err', 'مفيش رقم موبايل مسجل للطالب ده. سجّل رقمه الأول من تاب الطلاب.'); render(); return; }
+        const body = 'أهلًا ' + (s.name || '') + '\nده كود كارتك لربط حسابك على منصة الأستاذ محمد المدخوم. انسخه والصقه في خانة «كود الكارت»:\nUSTAZ|' + s.id;
+        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(body), '_blank', 'noopener');
+        flash('info', 'واتساب فتح على محادثة الطالب والكود في الرسالة — دوس إرسال.');
+        render();
+    }
+
     async function shareCard(id) {
         const s = state.students.find(function (x) { return x.id === id; });
         if (!s) return;
@@ -1601,6 +1678,7 @@
                     '<span class="pill pill--off" data-cardstatus="' + esc(s.id) + '">…</span>' +
                     '<span class="row" style="gap:6px">' +
                     '<button class="btn btn--ghost btn--sm no-print" data-sendcard="' + esc(s.id) + '">إرسال واتساب</button>' +
+                    '<button class="btn btn--ghost btn--sm no-print" data-sendcode="' + esc(s.id) + '">ابعت الكود</button>' +
                     '<button class="btn btn--ghost btn--sm no-print" data-printone="' + esc(s.id) + '">طباعة</button>' +
                     '</span>' +
                     '</div></div>';
