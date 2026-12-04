@@ -1502,6 +1502,24 @@
         } catch (e) { return false; }
     }
 
+    function cardToken() {
+        const bytes = new Uint8Array(16);
+        try { (window.crypto || window.msCrypto).getRandomValues(bytes); }
+        catch (e) { for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256); }
+        return Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    }
+
+    async function uploadCard(blob) {
+        const token = cardToken();
+        const path = 'cards/' + token + '.png';
+        const res = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/png', upsert: false });
+        if (res && res.error) throw res.error;
+        const pub = sb.storage.from('photos').getPublicUrl(path);
+        const url = pub && pub.data ? pub.data.publicUrl : '';
+        if (!url) throw new Error('no url');
+        return url;
+    }
+
     async function shareCard(id) {
         const s = state.students.find(function (x) { return x.id === id; });
         if (!s) return;
@@ -1518,12 +1536,19 @@
         if (canvas) {
             try { blob = await new Promise(function (res) { canvas.toBlob(res, 'image/png'); }); } catch (e) { blob = null; }
         }
-        /* دايماً: تنزيل صورة الكارت + فتح محادثة واتساب على رقم الطالب */
-        if (blob) downloadBlob(blob, fname);
-        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
-        flash('info', blob
-            ? 'الكارت اتحفظ في صور جهازك، وواتساب فتح على محادثة الطالب — دوس المشبك واختار صورة الكارت وابعت.'
-            : 'فتحنا واتساب على رقم الطالب برسالة جاهزة — ارفق صورة الكارت وابعت.');
+        /* بنرفع صورة الكارت على المنصة برابط عشوائي، والرسالة تبقى فيها الرابط */
+        let link = '';
+        if (blob) {
+            try { link = await uploadCard(blob); } catch (e) { link = ''; }
+        }
+        const body = link ? (text + '\nكارت الطالب: ' + link) : text;
+        if (!link && blob) downloadBlob(blob, fname);
+        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(body), '_blank', 'noopener');
+        flash(link ? 'ok' : 'info', link
+            ? 'واتساب فتح على محادثة الطالب والرسالة فيها رابط الكارت — دوس إرسال.'
+            : (blob
+                ? 'الكارت اتحفظ في صور جهازك، وواتساب فتح على محادثة الطالب — دوس المشبك واختار صورة الكارت وابعت.'
+                : 'فتحنا واتساب على رقم الطالب برسالة جاهزة — ارفق صورة الكارت وابعت.'));
         render();
     }
 
