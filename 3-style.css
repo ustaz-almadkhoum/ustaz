@@ -300,3 +300,25 @@ html[data-theme="navy"]    { --red: #1b4f8f; --gold: #7fb3e0; --hair: rgba(127, 
 html[data-theme="violet"]  { --red: #6b3fa0; --gold: #c8a2e8; --hair: rgba(200, 162, 232, 0.38); --hue: 268deg; }
 html[data-theme="sunset"]  { --red: #b5471f; --gold: #e0a03a; --hair: rgba(224, 160, 58, 0.38); --hue: 32deg; }
 html[data-theme] body::before { filter: hue-rotate(var(--hue)); }
+
+/* ===== خلفيات الصفحة مع كل سمة ===== */
+html[data-theme="emerald"] .sheet { background: linear-gradient(180deg, rgba(6,72,44,.92) 0%, rgba(4,36,22,.96) 40%, rgba(13,13,13,.97) 100%); }
+html[data-theme="emerald"] .ctile { background: linear-gradient(180deg, rgba(19,122,75,.22) 0%, rgba(13,13,13,.55) 100%); }
+html[data-theme="emerald"] .gtile:active, html[data-theme="emerald"] .btile:active { background: rgba(19,122,75,.45); }
+html[data-theme="emerald"] .gtile.is-open { background: rgba(19,122,75,.4); }
+html[data-theme="emerald"] .btile__img { background: rgba(19,122,75,.28); }
+html[data-theme="navy"] .sheet { background: linear-gradient(180deg, rgba(10,42,80,.92) 0%, rgba(6,22,42,.96) 40%, rgba(13,13,13,.97) 100%); }
+html[data-theme="navy"] .ctile { background: linear-gradient(180deg, rgba(27,79,143,.22) 0%, rgba(13,13,13,.55) 100%); }
+html[data-theme="navy"] .gtile:active, html[data-theme="navy"] .btile:active { background: rgba(27,79,143,.45); }
+html[data-theme="navy"] .gtile.is-open { background: rgba(27,79,143,.4); }
+html[data-theme="navy"] .btile__img { background: rgba(27,79,143,.28); }
+html[data-theme="violet"] .sheet { background: linear-gradient(180deg, rgba(52,20,84,.92) 0%, rgba(28,10,46,.96) 40%, rgba(13,13,13,.97) 100%); }
+html[data-theme="violet"] .ctile { background: linear-gradient(180deg, rgba(107,63,160,.22) 0%, rgba(13,13,13,.55) 100%); }
+html[data-theme="violet"] .gtile:active, html[data-theme="violet"] .btile:active { background: rgba(107,63,160,.45); }
+html[data-theme="violet"] .gtile.is-open { background: rgba(107,63,160,.4); }
+html[data-theme="violet"] .btile__img { background: rgba(107,63,160,.28); }
+html[data-theme="sunset"] .sheet { background: linear-gradient(180deg, rgba(96,36,10,.92) 0%, rgba(50,18,6,.96) 40%, rgba(13,13,13,.97) 100%); }
+html[data-theme="sunset"] .ctile { background: linear-gradient(180deg, rgba(181,71,31,.22) 0%, rgba(13,13,13,.55) 100%); }
+html[data-theme="sunset"] .gtile:active, html[data-theme="sunset"] .btile:active { background: rgba(181,71,31,.45); }
+html[data-theme="sunset"] .gtile.is-open { background: rgba(181,71,31,.4); }
+html[data-theme="sunset"] .btile__img { background: rgba(181,71,31,.28); }
