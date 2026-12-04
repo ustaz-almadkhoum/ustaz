@@ -305,6 +305,43 @@
         });
     }
 
+    const CONTENT_SECTIONS = [
+        { id: 'sharh', title: 'محاضرات الشرح', note: 'شرح المنهج حصة بحصة' },
+        { id: 'review', title: 'محاضرات المراجعات', note: 'مراجعات وملخصات قبل الامتحان' },
+        { id: 'pdf', title: 'الملازم والملفات PDF', note: 'ملازم وواجبات تقدر تنزّلها' }
+    ];
+
+    const ART_SHARH = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a0812"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#ga)"/><path d="M0 64c20-10 40 4 60-4s40-16 60-6v26H0z" fill="#8f0d22" opacity=".55"/><rect x="14" y="12" width="92" height="44" rx="6" fill="#10231b" stroke="#d4af37" stroke-width="1.4"/><path d="M24 26h40M24 34h58M24 42h28" stroke="#fdf8ef" stroke-width="2.2" stroke-linecap="round" opacity=".85"/><circle cx="94" cy="46" r="5.5" fill="#c8102e"/><path d="M90 52l-7 11" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/></svg>';
+
+    const ART_REVIEW = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a0710"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#gb)"/><path d="M0 60c22-12 44 6 64-4s38-14 56-4v28H0z" fill="#c8102e" opacity=".35"/><circle cx="60" cy="34" r="19" fill="none" stroke="#d4af37" stroke-width="2.4"/><path d="M60 22v13l9 6" stroke="#fdf8ef" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M28 68h64" stroke="#d4af37" stroke-width="2.6" stroke-linecap="round" opacity=".8"/><path d="M34 58h18M60 58h26" stroke="#fdf8ef" stroke-width="2" opacity=".45"/></svg>';
+
+    const ART_PDF = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="gc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c0a0d"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#gc)"/><path d="M0 66c20-8 42 4 62-4s36-12 58-4v22H0z" fill="#8f0d22" opacity=".45"/><rect x="38" y="10" width="44" height="56" rx="5" fill="#fdf8ef" opacity=".93"/><path d="M70 10l12 12H70z" fill="#d4af37"/><rect x="44" y="42" width="32" height="14" rx="4" fill="#c8102e"/><text x="60" y="52" text-anchor="middle" font-size="9" font-family="Arial, sans-serif" font-weight="bold" fill="#fff">PDF</text><path d="M44 30h18M44 36h26" stroke="#5b5045" stroke-width="1.6" stroke-linecap="round" opacity=".55"/></svg>';
+
+    const CONTENT_ART = { sharh: ART_SHARH, review: ART_REVIEW, pdf: ART_PDF };
+
+    function contentTilesHtml() {
+        return '<div class="content-tiles">' + CONTENT_SECTIONS.map(function (sec) {
+            return '<div class="ctile">' +
+                '<div class="ctile__art">' + CONTENT_ART[sec.id] + '</div>' +
+                '<h4>' + esc(sec.title) + '</h4>' +
+                '<div class="ctile__note">' + esc(sec.note) + '</div>' +
+                '<div class="cgrid">' + GRADES.map(function (g) {
+                    return '<button class="gtile" type="button" data-content="' + esc(sec.id) + '|' + esc(g) + '">' + esc(g) + '</button>';
+                }).join('') + '</div>' +
+            '</div>';
+        }).join('') + '</div>';
+    }
+
+    function contentSectionById(id) {
+        return CONTENT_SECTIONS.filter(function (x) { return x.id === id; })[0] || null;
+    }
+
+    function viewContent() {
+        return '<h2 class="title">المحتوى</h2>' +
+            '<div class="msg msg--info">دي معاينة شكل صفحة المحتوى اللي الطالب هيشوفها. لسه مفيش ملفات مرفوعة، وأول ما نرفع المحتوى هيفتح من هنا.</div>' +
+            contentTilesHtml();
+    }
+
     function renderStudent() {
         const d = state.studentData || {};
         const st = d.student || {};
@@ -315,6 +352,8 @@
         app.innerHTML = '<div class="login" style="max-width:560px">' + drawFlash() +
             '<h1>' + esc(st.name || '') + '</h1>' +
             '<p class="lead">' + esc([st.grade, st.branch].filter(Boolean).join(' — ')) + '</p>' +
+            '<h3 class="sub">المحتوى</h3>' +
+            contentTilesHtml() +
             '<div class="stats"><div class="stat"><div class="n">' + att.filter(function (a) { return a.status === 'present'; }).length + '</div><div class="l">حضور</div></div>' +
             '<div class="stat"><div class="n">' + att.filter(function (a) { return a.status === 'absent'; }).length + '</div><div class="l">غياب</div></div></div>' +
             '<h3 class="sub">الحضور</h3>' +
@@ -435,6 +474,7 @@
         if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
         if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
+        items.push({ id: 'content', label: 'المحتوى' });
         if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
         if (isOwner()) items.push({ id: 'account', label: 'تغيير الباسورد' });
         return items;
@@ -454,6 +494,8 @@
             }).join('') + '</div>' +
             '<div id="view">' + drawFlash() + '<div class="empty">جارٍ التحميل…</div></div>';
         bind();
+        var cur = app.querySelector('.nav button[aria-current="page"]');
+        if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} }
         loadView();
     }
 
@@ -478,7 +520,7 @@
         const views = {
             home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
             fees: viewFees, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
-            cards: viewCards, scan: viewScan, account: viewAccount,
+            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent,
         };
         if (state.view === 'cards') { setTimeout(paintCards, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
@@ -954,6 +996,15 @@
                 });
             }
         })();
+        app.querySelectorAll('[data-content]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const parts = String(btn.getAttribute('data-content') || '').split('|');
+                const sec = contentSectionById(parts[0]);
+                if (!sec) return;
+                flash('info', sec.title + ' — ' + parts[1] + ': لسه مفيش محتوى مرفوع في القسم ده. الأستاذ محمد هيرفعه قريب.');
+                render();
+            });
+        });
         app.querySelectorAll('[data-filter]').forEach(function (sel) {
             sel.addEventListener('change', function () {
                 if (sel.getAttribute('data-filter') === 'branch') state.filterBranch = sel.value;
