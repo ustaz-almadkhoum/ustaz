@@ -96,6 +96,7 @@
         if (/password should be at least/i.test(m)) return 'الباسورد لازم ٦ حروف على الأقل.';
         if (/not_owner/i.test(m)) return 'العملية دي للأستاذ بس.';
         if (/weak_password/i.test(m)) return 'الباسورد الجديد لازم ٨ حروف على الأقل.';
+        if (/should be different from the old password/i.test(m)) return 'الباسورد الجديد لازم يكون مختلف عن الباسورد الحالي.';
         if (/row-level security|permission denied|violates row-level/i.test(m)) return 'مالكش صلاحية للعملية دي.';
         if (/duplicate key/i.test(m)) return 'العنصر ده متسجل قبل كده.';
         return (error.message || 'حصل خطأ.') + (error.hint ? ' — ' + error.hint : '');
@@ -988,6 +989,7 @@
             const cf = String(fd.get('confirm') || '');
             if (nw.length < 8) { flash('err', 'الباسورد الجديد لازم ٨ حروف على الأقل.'); await loadView(); return; }
             if (nw !== cf) { flash('err', 'تأكيد الباسورد مش مطابق للباسورد الجديد.'); await loadView(); return; }
+            if (nw === cur) { flash('err', 'الباسورد الجديد لازم يكون مختلف عن الباسورد الحالي.'); await loadView(); return; }
             const btn = document.getElementById('pwsave');
             if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
             try {
