@@ -62,6 +62,7 @@
         filterDays: '',
         activeOnly: false,
         feeGrade: '',
+        feeRates: {},
         busy: false,
         flash: null,
     };
@@ -397,6 +398,25 @@
         if (!res.error) return res.data || [];
         const fb = await sb.from('students').select('id, fees_amount, fees_status, fees_paid_on');
         return fb.error ? [] : (fb.data || []);
+    }
+
+    async function loadFeeRates() {
+        const res = await sb.rpc('owner_fee_rates');
+        const map = {};
+        if (!res.error) (res.data || []).forEach(function (r) { map[[r.branch || '', r.grade || ''].join('|')] = Number(r.amount); });
+        state.feeRates = map;
+        return map;
+    }
+
+    function rateFor(s) {
+        const k = [s.branch || '', s.grade || ''].join('|');
+        return state.feeRates && state.feeRates[k] != null ? Number(state.feeRates[k]) : null;
+    }
+
+    async function saveFeeRate(branch, grade, amount) {
+        const res = await sb.rpc('owner_set_fee_rate', { p_branch: branch, p_grade: grade, p_amount: amount });
+        if (res.error) { alert(errText(res.error)); return false; }
+        return true;
     }
 
     async function saveFee(studentId, amount, status) {
@@ -1168,6 +1188,7 @@
         try {
             if (state.view === 'home') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
+            if (state.view === 'fees' && isOwner()) { await loadFeeRates(); }
             if (state.view === 'students') { await fetchGroups(); }
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
@@ -1353,23 +1374,27 @@
 
     function feeScope(list) {
         const rows = list.filter(function (s) {
-            return !isPendingStudent(s) && s.grade && Number(s.fees_amount || 0) > 0;
+            return !isPendingStudent(s) && s.grade && (Number(s.fees_amount || 0) > 0 || rateFor(s) != null);
         });
         const sum = function (arr) { return arr.reduce(function (a, s) { return a + Number(s.fees_amount || 0); }, 0); };
+        const eff = function (s) { const r = rateFor(s); return r != null ? r : Number(s.fees_amount || 0); };
+        const sumEff = function (arr) { return arr.reduce(function (a, s) { return a + eff(s); }, 0); };
         const paidRows = rows.filter(function (s) { return s.fees_status === 'مدفوع'; });
         const lateRows = rows.filter(function (s) { return s.fees_status !== 'مدفوع'; });
-        const total = sum(rows);
-        const paid = sum(paidRows);
-        return { n: rows.length, total: total, paid: paid, late: sum(lateRows), remaining: total - paid, lateN: lateRows.length };
+        const total = sumEff(rows);
+        const paid = sumEff(paidRows);
+        return { n: rows.length, total: total, paid: paid, late: sumEff(lateRows), remaining: total - paid, lateN: lateRows.length, wrote: sum(rows), noRate: rows.filter(function (s) { return rateFor(s) == null; }).length };
     }
 
     function feeGrid(st) {
         return '<div class="stats" style="margin:10px 0 0">' +
-            '<div class="stat"><div class="n">' + money(st.paid) + '</div><div class="l">مدفوع</div></div>' +
-            '<div class="stat"><div class="n">' + money(st.late) + '</div><div class="l">متأخر</div></div>' +
-            '<div class="stat"><div class="n">' + money(st.total) + '</div><div class="l">الإجمالي</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.paid) + '</div><div class="l">مدفوع (فعلي)</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.late) + '</div><div class="l">متأخر (فعلي)</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.total) + '</div><div class="l">المبلغ الفعلي</div></div>' +
+            '<div class="stat"><div class="n">' + money(st.wrote) + '</div><div class="l">اللي الطلبة كتبوه</div></div>' +
             '<div class="stat"><div class="n">' + money(st.remaining) + '</div><div class="l">الباقي</div></div>' +
-            '</div>';
+            '</div>' +
+            (st.noRate ? '<div class="meta">' + st.noRate + ' طالب لسه مفيش لهم مبلغ فعلي — بيتحسبوا بمبلغهم اللي كتبوه.</div>' : '');
     }
 
     function feeCard(title, st, grade) {
@@ -1382,6 +1407,27 @@
         if (!isOwner()) return '<div class="empty">الصفحة دي للمالك بس.</div>';
         const active = state.students.filter(function (s) { return !isPendingStudent(s); });
         const all = feeScope(active);
+        const combos = {};
+        active.forEach(function (s) {
+            if (!s.branch || !s.grade) return;
+            const k = [s.branch, s.grade].join('|');
+            if (!combos[k]) combos[k] = { branch: s.branch, grade: s.grade, n: 0 };
+            combos[k].n++;
+        });
+        const comboArr = Object.keys(combos).map(function (k) { return combos[k]; }).sort(function (a, b) {
+            return String(a.branch).localeCompare(String(b.branch), 'ar') || String(a.grade).localeCompare(String(b.grade), 'ar');
+        });
+        const ratesCard = '<div class="card"><h3 class="sub" style="margin-top:0">المبلغ الفعلي (لك بس)</h3>' +
+            '<div class="meta">ده الرقم اللي بيتحسب بيه الإجمالي. الطالب شايف مبلغه اللي كتبه زي ما هو، ومش شايف الحقل ده.</div>' +
+            (comboArr.length ? '<div class="tablewrap"><table><thead><tr><th>المقر</th><th>الصف</th><th>طلاب</th><th>المبلغ الفعلي</th></tr></thead><tbody>' +
+                comboArr.map(function (c) {
+                    const k = [c.branch, c.grade].join('|');
+                    const r = state.feeRates[k];
+                    return '<tr><td>' + esc(placeLabel(c.branch)) + '</td><td>' + esc(gradeLabel(c.grade)) + '</td><td>' + c.n + '</td>' +
+                        '<td><input type="number" min="0" max="100000" step="1" dir="ltr" style="width:100px" data-rate="' + esc(k) + '" value="' + (r != null ? r : '') + '" placeholder="—"></td></tr>';
+                }).join('') + '</tbody></table></div>' +
+                '<button class="btn btn--gold btn--sm" data-saverates="1" style="margin-top:8px">حفظ المبالغ الفعلية</button>'
+                : '<div class="empty">مفيش طلبة مكمّلين بياناتهم لسه.</div>') + '</div>';
         const gradeCards = GRADES.map(function (g) {
             return feeCard(gradeLabel(g), feeScope(active.filter(function (s) { return s.grade === g; })), g);
         }).join('');
@@ -1401,11 +1447,13 @@
             '<div class="card"><h3 class="sub" style="margin-top:0">إجمالي كل الصفوف</h3>' +
                 '<div class="meta">' + all.n + ' طالب — ' + all.lateN + ' متأخر</div>' + feeGrid(all) + '</div>' +
             (state.feeGrade ? detail : '<h3 class="sub">الصفوف</h3>' + gradeCards) +
+            ratesCard +
             '<h3 class="sub" style="margin-top:18px">سجل الطلاب</h3>' + filterBar() +
-            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>المبلغ</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
+            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>اللي كتبه</th><th>الفعلي</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
                 list.map(function (s) {
                     return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(whereLabel(s.grade, s.branch)) + '</div></td>' +
                         '<td>' + money(s.fees_amount) + '</td>' +
+                        '<td>' + (rateFor(s) != null ? '<b>' + money(rateFor(s)) + '</b>' : '<span class="meta">—</span>') + '</td>' +
                         '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status || '—') + '</span></td>' +
                         '<td>' + fmtDate(s.fees_paid_on) + '</td>' +
                         '<td class="actions">' + (can('register')
@@ -1944,6 +1992,30 @@
                 if (!feeOk) return;
                 flash('ok', status === 'مدفوع' ? 'تم تسجيل الدفع.' : 'تم تحويل الحالة لمتأخر.');
                 await fetchStudents();
+                await loadView();
+            });
+        });
+        app.querySelectorAll('[data-saverates]').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+                const inputs = app.querySelectorAll('[data-rate]');
+                btn.disabled = true;
+                let ok = 0, bad = 0;
+                for (let i = 0; i < inputs.length; i++) {
+                    const inp = inputs[i];
+                    const key = inp.getAttribute('data-rate') || '';
+                    const parts = key.split('|');
+                    const val = String(inp.value || '').trim();
+                    if (!val) continue;
+                    const num = Number(val);
+                    if (!(num >= 0) || num > 100000) { bad++; continue; }
+                    const prev = state.feeRates[key];
+                    if (prev != null && Number(prev) === num) { continue; }
+                    const done = await saveFeeRate(parts[0], parts[1], num);
+                    if (done) ok++; else bad++;
+                }
+                btn.disabled = false;
+                await loadFeeRates();
+                flash(bad ? 'err' : 'ok', bad ? 'فيه أرقام مش اتحفظت.' : (ok ? 'تم حفظ المبالغ الفعلية.' : 'مفيش تغيير.'));
                 await loadView();
             });
         });
