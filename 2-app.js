@@ -28,7 +28,11 @@
         return b;
     }
     function isPendingStudent(s) { return !!(s && s.signup_user_id && !s.user_id); }
-    function isIncomplete(s) { return !!(s && s.signup_user_id && !s.user_id && !s.profile_submitted_at); }
+    function isDataComplete(s) {
+        return !!(s && String(s.name || '').trim() && String(s.grade || '').trim() && String(s.branch || '').trim() &&
+            String(s.days || '').trim() && s.slot_time && String(s.student_phone || '').trim() &&
+            String(s.parent_phone || '').trim() && String(s.address || '').trim());
+    }
     function whereLabel(g, b) { return [gradeLabel(g), placeLabel(b)].filter(Boolean).join(' — '); }
     const DAY_GROUPS = ['السبت والثلاثاء', 'الأحد والأربعاء', 'الإثنين والخميس'];
     const DAY_BRANCH = { 'السبت والثلاثاء': 'التمليك', 'الإثنين والخميس': 'ش الجيش' };
@@ -49,7 +53,6 @@
         groups: [],
         messages: [],
         staffList: [],
-        incompleteStudents: [],
         attendance: [],
         grades: [],
         sessionDate: todayISO(),
@@ -328,9 +331,7 @@
     async function fetchStudents() {
         const { data, error } = await sb.from('students').select(STUDENT_COLS).order('created_at', { ascending: false });
         if (error) throw error;
-        const allRows = data || [];
-        const list = allRows.filter(function (s) { return !(s.signup_user_id && !s.user_id && !s.profile_submitted_at); });
-        state.incompleteStudents = allRows.filter(function (s) { return !!(s.signup_user_id && !s.user_id && !s.profile_submitted_at); });
+        const list = (data || []).filter(isDataComplete);
         if (isOwner()) {
             const fees = await loadFees();
             const byId = {};
@@ -933,21 +934,14 @@
     }
 
     function viewStudents() {
-        const extra = (state.incompleteStudents || []).filter(function (s) {
-            if (state.filterBranch && s.branch !== state.filterBranch) return false;
-            if (state.filterDays && s.days !== state.filterDays) return false;
-            return true;
-        });
-        const list = extra.concat(filteredStudents().slice().sort(function (a, b) { return (isPendingStudent(b) ? 1 : 0) - (isPendingStudent(a) ? 1 : 0); }));
+        const list = filteredStudents().slice().sort(function (a, b) { return (isPendingStudent(b) ? 1 : 0) - (isPendingStudent(a) ? 1 : 0); });
         return '<h2 class="title">الطلاب</h2>' +
             (state.activeOnly ? '<div class="msg msg--info">بتشوف الطلاب المسجلين المفعّلين بس. <button class="linkbtn" data-act="show-all">عرض كل الطلاب</button></div>' : '') +
             filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
                 '<th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s) {
-                    return '<tr><td><b>' + esc(s.name) + '</b>' +
-                        (isIncomplete(s) ? ' <span class="pill pill--late">بياناته ناقصة — لسه مكمّلش الفورم</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) +
-                        '<div class="meta">' + esc(s.address || '') + '</div></td>' +
+                    return '<tr><td><b>' + esc(s.name) + '</b>' + (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '') + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
@@ -1075,7 +1069,6 @@
     function viewGroups() {
         const groups = {};
         const noDays = [];
-        (state.incompleteStudents || []).forEach(function (s) { noDays.push(s); });
         state.students.forEach(function (s) {
             if (!s.days) { noDays.push(s); return; }
             const k = [s.branch || '', s.days, s.slot_time || ''].join('|');
@@ -1412,7 +1405,7 @@
         app.querySelectorAll('[data-edit]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 const id = btn.getAttribute('data-edit');
-                const student = (state.students || []).concat(state.incompleteStudents || []).filter(function (s) { return s.id === id; })[0];
+                const student = state.students.find(function (s) { return s.id === id; });
                 if (student) openStudentModal(student);
             });
         });
