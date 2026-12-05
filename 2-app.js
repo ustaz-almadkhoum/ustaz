@@ -265,7 +265,8 @@
         state.staff = data || null;
         state.studentData = null;
         state.signupProfile = null;
-        if (!(state.staff && state.staff.active)) {
+        const metaKind = (state.session.user && state.session.user.user_metadata && state.session.user.user_metadata.kind) || '';
+        if (!(state.staff && state.staff.active) || metaKind === 'student') {
             try {
                 const r = await sb.rpc('my_student_data');
                 if (!r.error && r.data) state.studentData = r.data;
