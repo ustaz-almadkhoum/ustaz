@@ -246,6 +246,20 @@
         paintOfflineBar();
         window.addEventListener('online', function () { syncQueue(true); });
         window.addEventListener('offline', function () { paintOfflineBar(); });
+        let lastQuiet = 0;
+        const refreshQuietly = function () {
+            try {
+                if (!state.session) return;
+                if (document.visibilityState && document.visibilityState !== 'visible') return;
+                if (!document.getElementById('view')) return;
+                const t = Date.now();
+                if (t - lastQuiet < 8000) return;
+                lastQuiet = t;
+                loadView();
+            } catch (e) { }
+        };
+        document.addEventListener('visibilitychange', refreshQuietly);
+        window.addEventListener('focus', refreshQuietly);
         if (netOnline()) syncQueue(true);
     }
 
