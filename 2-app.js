@@ -107,6 +107,38 @@
             .split('{التاريخ}').join(fmtDate(dateISO || state.sessionDate));
     }
 
+    const SLOT_TIMES = ['09:00', '10:00', '10:30', '11:00', '13:30', '14:30', '16:00', '18:00', '20:00', '22:00', '22:30'];
+    const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+    function arNum(v) { return String(v).replace(/[0-9]/g, function (d) { return AR_DIGITS[+d]; }); }
+    function slotLabel(t) {
+        const parts = String(t || '').split(':');
+        let h = parseInt(parts[0], 10);
+        if (isNaN(h)) return '';
+        const m = String(parts[1] || '00').slice(0, 2);
+        const suffix = h < 12 ? 'صباحًا' : 'مساءً';
+        h = h % 12 || 12;
+        return arNum(h) + ':' + arNum(m) + ' ' + suffix;
+    }
+    function slotSelectHtml(name, current, required) {
+        const cur = String(current || '').slice(0, 5);
+        const known = SLOT_TIMES.indexOf(cur) > -1;
+        return '<select name="' + name + '" data-slot' + (required ? ' required' : '') +
+            ' onchange="var c=this.parentNode.querySelector(\'[data-slot-custom]\');if(c){c.style.display=(this.value===\'custom\')?\'block\':\'none\';}"' + '>' +
+            (cur ? '' : '<option value="">— اختار الميعاد —</option>') +
+            (cur && !known ? '<option value="' + esc(cur) + '" selected>' + esc(slotLabel(cur)) + '</option>' : '') +
+            SLOT_TIMES.map(function (t) {
+                return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + esc(slotLabel(t)) + '</option>';
+            }).join('') +
+            '<option value="custom">وقت تاني (اكتبه بنفسك)…</option>' +
+            '</select>' +
+            '<input type="time" name="' + name + '_custom" data-slot-custom style="margin-top:8px;display:none">';
+    }
+    function slotValue(fd, name) {
+        const raw = String(fd.get(name) || '');
+        if (raw === 'custom') return String(fd.get(name + '_custom') || '');
+        return raw;
+    }
+
     function fmtTime(t) {
         if (!t) return '—';
         const parts = String(t).split(':');
@@ -517,7 +549,7 @@
             '<div class="field"><label>الأيام</label><select name="days" required><option value="">— اختار —</option>' + DAY_GROUPS.map(function (d) {
                 return '<option value="' + esc(d) + '"' + (sp.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div>' +
-            '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((sp.slot_time || '').slice(0, 5)) + '" required></div>' +
+            '<div class="field"><label>الميعاد</label>' + slotSelectHtml('slot_time', sp.slot_time, true) + '</div>' +
             '<div class="field"><label>المقر</label>' +
                 '<select name="branch" id="branch-manual" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
                     return '<option value="' + esc(b) + '"' + (sp.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
@@ -547,7 +579,7 @@
             const fd = st.fd;
             const ok = String(fd.get('address') || '').trim() && phoneOk(fd.get('student_phone')) && phoneOk(fd.get('parent_phone')) &&
                 st.g && (st.than ? String(fd.get('sheba') || '') : String(fd.get('masar') || '')) &&
-                String(fd.get('days') || '') && String(fd.get('branch') || '') && /^[0-9]{2}:[0-9]{2}/.test(String(fd.get('slot_time') || '')) &&
+                String(fd.get('days') || '') && String(fd.get('branch') || '') && /^[0-9]{2}:[0-9]{2}/.test(slotValue(fd, 'slot_time')) &&
                 /^[0-9]{1,6}$/.test(String(fd.get('fees_amount') || '').trim()) && Number(fd.get('fees_amount')) >= 0 && Number(fd.get('fees_amount')) <= 100000;
             go.disabled = !ok;
         };
@@ -565,7 +597,7 @@
                 const thanSel = isThanawi(gSel);
                 const dSel = String(fd.get('days') || '');
                 const branchVal = String(fd.get('branch') || '') || null;
-                const slotVal = String(fd.get('slot_time') || '');
+                const slotVal = slotValue(fd, 'slot_time');
                 const r = await sb.rpc('student_submit_profile', {
                     p_address: String(fd.get('address')).trim(), p_student_phone: String(fd.get('student_phone')).trim(),
                     p_parent_phone: String(fd.get('parent_phone')).trim(), p_grade: gSel,
@@ -916,7 +948,7 @@
                 '<div class="field"><label>الأيام</label><select name="days" required><option value="">— اختار —</option>' + DAY_GROUPS.map(function (d) {
                     return '<option value="' + esc(d) + '">' + esc(d) + '</option>';
                 }).join('') + '</select></div>' +
-                '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" required></div>' +
+                '<div class="field"><label>الميعاد</label>' + slotSelectHtml('slot_time', '', true) + '</div>' +
                 '<div class="field"><label>المقر</label><select name="branch" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
                     return '<option value="' + esc(b) + '">' + esc(placeLabel(b)) + '</option>';
                 }).join('') + '</select></div>' +
@@ -978,7 +1010,7 @@
                     p_college: thanSel ? '' : String(fd.get('masar') || '').trim(),
                     p_branch: String(fd.get('branch') || '') || null,
                     p_days: String(fd.get('days') || ''),
-                    p_slot_time: String(fd.get('slot_time') || '') || null,
+                    p_slot_time: slotValue(fd, 'slot_time') || null,
                     p_fees_amount: Number(fd.get('fees_amount'))
                 });
                 if (r.error) throw r.error;
@@ -1535,7 +1567,7 @@
             '<div class="field"><label>الأيام</label><select name="days"' + (isPendingStudent(s) ? ' required' : '') + '>' + (isPendingStudent(s) && !s.days ? '<option value="">— اختار —</option>' : '') + DAY_GROUPS.map(function (d) {
                 return '<option value="' + esc(d) + '"' + (s.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div>' +
-            '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((s.slot_time || '').slice(0, 5)) + '"></div>' +
+            '<div class="field"><label>الميعاد</label>' + slotSelectHtml('slot_time', s.slot_time, false) + '</div>' +
             '</div>' + (isOwner() ? '<div class="grid2">' +
             '<div class="field"><label>المصروفات (جنيه)</label><input type="number" name="fees_amount" step="1" min="0" value="' + esc(s.fees_amount != null ? s.fees_amount : 300) + '"></div>' +
             '<div class="field"><label>حالة المصروفات</label><select name="fees_status">' +
@@ -1573,7 +1605,7 @@
                 college: mThan ? null : (String(fd.get('masar') || '').trim() || null),
                 branch: String(fd.get('branch') || '') || null,
                 days: String(fd.get('days') || '') || null,
-                slot_time: String(fd.get('slot_time') || '') || null,
+                slot_time: slotValue(fd, 'slot_time') || null,
             };
             const wantFees = isOwner();
             const feeAmount = wantFees ? Number(fd.get('fees_amount') || 0) : null;
@@ -2419,7 +2451,7 @@
             '<div class="field"><label>الأيام</label><select name="days">' + DAY_GROUPS.map(function (d) {
                 return '<option value="' + esc(d) + '"' + (cur.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div></div>' +
-            '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc(cur.slot) + '"></div>' +
+            '<div class="field"><label>الميعاد</label>' + slotSelectHtml('slot_time', cur.slot, false) + '</div>' +
             '<div class="actions"><button class="btn" type="button" id="mv-go">نقل الطالب</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div></div>';
         document.body.appendChild(wrap);
         wrap.addEventListener('click', function (ev) {
@@ -2432,13 +2464,25 @@
             const parts = v.split('|');
             wrap.querySelector('[name=branch]').value = parts[0] || '';
             wrap.querySelector('[name=days]').value = parts[1] || '';
-            wrap.querySelector('[name=slot_time]').value = String(parts[2] || '').slice(0, 5);
+            const slotEl = wrap.querySelector('[name=slot_time]');
+            const want = String(parts[2] || '').slice(0, 5);
+            if (slotEl) {
+                const has = Array.prototype.some.call(slotEl.options, function (o) { return o.value === want; });
+                if (has) { slotEl.value = want; }
+                else {
+                    slotEl.value = 'custom';
+                    const cu = wrap.querySelector('[name=slot_time_custom]');
+                    if (cu) { cu.value = want; cu.style.display = 'block'; }
+                }
+                slotEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
         });
         const go = wrap.querySelector('#mv-go');
         go.addEventListener('click', async function () {
             const branch = wrap.querySelector('[name=branch]').value;
             const days = wrap.querySelector('[name=days]').value;
-            const slot = wrap.querySelector('[name=slot_time]').value;
+            let slot = wrap.querySelector('[name=slot_time]').value;
+            if (slot === 'custom') slot = String((wrap.querySelector('[name=slot_time_custom]') || {}).value || '');
             if (!branch || !days || !slot) { alert('اختار المقر والأيام والميعاد.'); return; }
             go.disabled = true;
             const { error } = await sb.from('students').update({ branch: branch, days: days, slot_time: slot }).eq('id', student.id);
