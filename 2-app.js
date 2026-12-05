@@ -922,7 +922,7 @@
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
-            if (state.view === 'groups') { await fetchGroups(); }
+            if (state.view === 'groups') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'messages') { await fetchStudents(); await fetchMessages(); if (isOwner()) { await fetchStaffList(); } }
             if (state.view === 'cards') { await fetchStudents(); await loadLinkCodes(); }
             if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
@@ -1156,7 +1156,8 @@
     function viewGroups() {
         const groups = {};
         const noDays = [];
-        state.students.forEach(function (s) {
+        const srcStudents = (state.allStudents && state.allStudents.length ? state.allStudents : state.students) || [];
+        srcStudents.forEach(function (s) {
             if (!s.days) { noDays.push(s); return; }
             const k = [s.branch || '', s.days, s.slot_time || ''].join('|');
             if (!groups[k]) groups[k] = { branch: s.branch || '', days: s.days, slot_time: s.slot_time || '', list: [] };
@@ -1171,12 +1172,18 @@
         (state.groups || []).forEach(function (g) { lateMap[[g.branch || '', g.days, g.slot_time || ''].join('|')] = g.late_fees; });
         const cards = arr.map(function (g) {
             const late = Number(lateMap[[g.branch || '', g.days, g.slot_time || ''].join('|')] || 0);
+            const gkey = [g.branch || '', g.days, g.slot_time || ''].join('|');
+            const open = !!(state.openGroups && state.openGroups[gkey]);
             const names = g.list.map(function (s) {
-                return '<span class="pill" style="margin:0 4px 6px 0;display:inline-block">' + esc(s.name) + '</span>';
+                return '<div style="padding:7px 0;border-top:1px solid rgba(255,255,255,.08)"><b>' + esc(s.name) + '</b>' +
+                    (s.student_phone ? ' <span class="meta" dir="ltr">' + esc(s.student_phone) + '</span>' : '') +
+                    (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : '') + '</div>';
             }).join('');
             return '<div class="card"><h4 style="margin-bottom:4px">' + esc(placeLabel(g.branch) || 'بدون مقر') + ' — ' + esc(g.days) + ' — ' + fmtTime(g.slot_time) + '</h4>' +
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
-                '<div style="margin-top:8px">' + names + '</div></div>';
+                '<button class="btn btn--ghost btn--sm" type="button" data-group-toggle="' + esc(gkey) + '" style="margin-top:8px">' +
+                    (open ? 'إخفاء الطلاب' : 'إظهار الطلاب (' + g.list.length + ')') + '</button>' +
+                (open ? '<div style="margin-top:8px">' + names + '</div>' : '') + '</div>';
         }).join('');
         return '<h2 class="title">المجموعات</h2>' +
             '<div class="msg msg--info">المجموعة = المقر + الأيام + الميعاد. أي طالب ليه نفس التلاتة يبقى في نفس المجموعة.</div>' +
@@ -1481,6 +1488,14 @@
             el.addEventListener('click', function () {
                 if (!isOwner()) return;
                 state.feeGrade = el.getAttribute('data-grade') || '';
+                loadView();
+            });
+        });
+        app.querySelectorAll('[data-group-toggle]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const k = btn.getAttribute('data-group-toggle');
+                state.openGroups = state.openGroups || {};
+                state.openGroups[k] = !state.openGroups[k];
                 loadView();
             });
         });
