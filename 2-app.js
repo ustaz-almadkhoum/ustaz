@@ -1269,7 +1269,8 @@
             if (!groups[k]) groups[k] = { branch: s.branch || '', days: s.days, slot_time: s.slot_time || '', list: [] };
             groups[k].list.push(s);
         });
-        const arr = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+        const hidden = state.hiddenGroups || {};
+        const arr = Object.keys(groups).filter(function (k) { return !hidden[k]; }).map(function (k) { return groups[k]; }).sort(function (a, b) {
             return String(a.branch).localeCompare(String(b.branch), 'ar') ||
                 String(a.days).localeCompare(String(b.days), 'ar') ||
                 String(a.slot_time).localeCompare(String(b.slot_time));
@@ -1289,7 +1290,8 @@
                 '<h4 style="margin-bottom:4px">' + esc(placeLabel(g.branch) || 'بدون مقر') + ' — ' + esc(g.days) + ' — ' + fmtTime(g.slot_time) + '</h4>' +
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
                 '<div class="meta" style="margin-top:8px;color:#d4af37">' + (open ? 'اضغط للإخفاء ▲' : 'اضغط لعرض الطلاب (' + g.list.length + ') ▼') + '</div>' +
-                (open ? '<div style="margin-top:8px">' + names + '</div>' : '') + '</div>';
+                (open ? '<div style="margin-top:8px">' + names + '</div>' : '') +
+                (isOwner() ? '<div style="margin-top:10px"><button class="btn btn--danger btn--sm" type="button" data-group-del="' + esc(gkey) + '" data-group-n="' + g.list.length + '">حذف المجموعة</button></div>' : '') + '</div>';
         }).join('');
         return '<h2 class="title">المجموعات</h2>' +
             '<div class="msg msg--info">المجموعة = المقر + الأيام + الميعاد. أي طالب ليه نفس التلاتة يبقى في نفس المجموعة.</div>' +
@@ -1603,6 +1605,21 @@
                 const k = btn.getAttribute('data-group-toggle');
                 state.openGroups = state.openGroups || {};
                 state.openGroups[k] = !state.openGroups[k];
+                loadView();
+            });
+        });
+        app.querySelectorAll('[data-group-del]').forEach(function (btn) {
+            btn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                ev.preventDefault();
+                const n = Number(btn.getAttribute('data-group-n') || 0);
+                const k = btn.getAttribute('data-group-del');
+                if (n > 0) {
+                    alert('المجموعة فيها ' + n + ' طالب، ومش بتتحذف وهي فيها طلبة.\nانقلهم لمجموعة تانية من تاب الطلاب (زرار «تعديل» جنب كل طالب)، وأول ما تفضى المجموعة بتختفي لوحدها.');
+                    return;
+                }
+                state.hiddenGroups = state.hiddenGroups || {};
+                state.hiddenGroups[k] = true;
                 loadView();
             });
         });
