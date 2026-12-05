@@ -1097,6 +1097,20 @@
         });
     }
 
+    function filteredAll() {
+        return (state.allStudents || []).filter(function (s) {
+            if (state.activeOnly && isPendingStudent(s)) return false;
+            if (state.filterBranch && s.branch !== state.filterBranch) return false;
+            if (state.filterDays && s.days !== state.filterDays) return false;
+            return true;
+        });
+    }
+
+    function findStudent(id) {
+        return (state.students || []).find(function (s) { return s.id === id; }) ||
+            (state.allStudents || []).find(function (s) { return s.id === id; });
+    }
+
     function filterBar() {
         return '<div class="row" style="margin-bottom:12px">' +
             '<div class="field"><label>المقر</label><select data-filter="branch">' +
@@ -1591,6 +1605,7 @@
                 if (to === 'students-active') { state.activeOnly = true; state.view = 'students'; renderShell(); }
                 else if (to === 'fees' && isOwner()) { state.feeGrade = ''; state.view = 'fees'; renderShell(); }
                 else if (to === 'groups') { state.view = 'groups'; renderShell(); }
+                else if (to === 'students') { state.view = 'students'; renderShell(); }
             });
         });
         app.querySelectorAll('[data-grade]').forEach(function (el) {
@@ -1860,10 +1875,10 @@
             await loadView();
         });
         const printAll = app.querySelector('[data-act="print-all"]');
-        if (printAll) printAll.addEventListener('click', function () { printStudents(filteredStudents()); });
+        if (printAll) printAll.addEventListener('click', function () { printStudents(filteredAll()); });
         app.querySelectorAll('[data-printone]').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                const student = state.students.find(function (s) { return s.id === btn.getAttribute('data-printone'); });
+                const student = findStudent(btn.getAttribute('data-printone'));
                 if (student) printStudents([student]);
             });
         });
@@ -2126,7 +2141,7 @@
         const canvases = Array.prototype.slice.call(document.querySelectorAll('canvas[data-card]'));
         for (const canvas of canvases) {
             const id = canvas.getAttribute('data-card');
-            const student = state.students.find(function (s) { return s.id === id; });
+            const student = findStudent(id);
             if (!student) continue;
             const problem = await drawCard(canvas, student);
             const status = document.querySelector('[data-cardstatus="' + id + '"]');
@@ -2173,7 +2188,7 @@
     }
 
     function sendCode(id) {
-        const s = state.students.find(function (x) { return x.id === id; });
+        const s = findStudent(id);
         if (!s) return;
         const num = waPhone(s.student_phone || s.parent_phone);
         if (!num) { flash('err', 'مفيش رقم موبايل مسجل للطالب ده. سجّل رقمه الأول من تاب الطلاب.'); render(); return; }
@@ -2184,7 +2199,7 @@
     }
 
     async function shareCard(id) {
-        const s = state.students.find(function (x) { return x.id === id; });
+        const s = findStudent(id);
         if (!s) return;
         const num = waPhone(s.student_phone || s.parent_phone);
         if (!num) {
@@ -2216,8 +2231,12 @@
     }
 
     function viewCards() {
-        const list = filteredStudents();
+        const list = filteredAll();
+        const incomplete = list.filter(function (s) { return !isDataComplete(s); });
         return '<h2 class="title">كروت QR</h2>' + filterBar() +
+            (incomplete.length ? '<div class="msg msg--info no-print">' + incomplete.length + ' طالب بياناتهم ناقصة وبيظهر كارتهم تحت برضه — كمّل بياناتهم عشان الكارت يطلع كامل: ' +
+                incomplete.map(function (s) { return esc(s.name || '(من غير اسم)'); }).join('، ') +
+                ' <button class="linkbtn" data-goto="students">تكميل البيانات</button></div>' : '') +
             '<div class="row no-print" style="margin-bottom:12px">' +
             '<button class="btn" data-act="print-all">طباعة ورقة فيها كل الطلبة (' + list.length + ')</button>' +
             '</div>' +
@@ -2225,6 +2244,7 @@
             (list.length ? '<div class="cardgrid">' + list.map(function (s) {
                 return '<div class="carditem">' +
                     '<canvas data-card="' + esc(s.id) + '" width="' + CARD_W + '" height="' + CARD_H + '"></canvas>' +
+                    (isDataComplete(s) ? '' : '<div class="no-print" style="font-size:12px;color:#c8102e;text-align:center;margin-top:4px">بيانات الطالب ناقصة — كمّلها من تاب الطلاب</div>') +
                     '<div class="row" style="justify-content:space-between;margin-top:6px">' +
                     '<span class="pill pill--off" data-cardstatus="' + esc(s.id) + '">…</span>' +
                     '<span class="row" style="gap:6px">' +
