@@ -1009,6 +1009,7 @@
     function allStudentsForList() {
         const src = (state.allStudents && state.allStudents.length ? state.allStudents : state.students) || [];
         return src.filter(function (s) {
+            if (!isDataComplete(s)) return true;
             if (state.filterBranch && s.branch !== state.filterBranch) return false;
             if (state.filterDays && s.days !== state.filterDays) return false;
             if (state.activeOnly && isPendingStudent(s)) return false;
@@ -1179,10 +1180,10 @@
                     (s.student_phone ? ' <span class="meta" dir="ltr">' + esc(s.student_phone) + '</span>' : '') +
                     (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : '') + '</div>';
             }).join('');
-            return '<div class="card"><h4 style="margin-bottom:4px">' + esc(placeLabel(g.branch) || 'بدون مقر') + ' — ' + esc(g.days) + ' — ' + fmtTime(g.slot_time) + '</h4>' +
+            return '<div class="card" data-group-toggle="' + esc(gkey) + '" role="button" tabindex="0" style="cursor:pointer">' +
+                '<h4 style="margin-bottom:4px">' + esc(placeLabel(g.branch) || 'بدون مقر') + ' — ' + esc(g.days) + ' — ' + fmtTime(g.slot_time) + '</h4>' +
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
-                '<button class="btn btn--ghost btn--sm" type="button" data-group-toggle="' + esc(gkey) + '" style="margin-top:8px">' +
-                    (open ? 'إخفاء الطلاب' : 'إظهار الطلاب (' + g.list.length + ')') + '</button>' +
+                '<div class="meta" style="margin-top:8px;color:#d4af37">' + (open ? 'اضغط للإخفاء ▲' : 'اضغط لعرض الطلاب (' + g.list.length + ') ▼') + '</div>' +
                 (open ? '<div style="margin-top:8px">' + names + '</div>' : '') + '</div>';
         }).join('');
         return '<h2 class="title">المجموعات</h2>' +
