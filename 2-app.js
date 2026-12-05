@@ -379,7 +379,9 @@
     async function fetchStudents() {
         const { data, error } = await sb.from('students').select(STUDENT_COLS).order('created_at', { ascending: false });
         if (error) throw error;
-        const list = (data || []).filter(isDataComplete);
+        const allRows = data || [];
+        state.allStudents = allRows;
+        const list = allRows.filter(isDataComplete);
         if (isOwner()) {
             const fees = await loadFees();
             const byId = {};
@@ -1004,15 +1006,29 @@
             '</div>';
     }
 
+    function allStudentsForList() {
+        const src = (state.allStudents && state.allStudents.length ? state.allStudents : state.students) || [];
+        return src.filter(function (s) {
+            if (state.filterBranch && s.branch !== state.filterBranch) return false;
+            if (state.filterDays && s.days !== state.filterDays) return false;
+            if (state.activeOnly && isPendingStudent(s)) return false;
+            return true;
+        });
+    }
+
     function viewStudents() {
-        const list = filteredStudents().slice().sort(function (a, b) { return (isPendingStudent(b) ? 1 : 0) - (isPendingStudent(a) ? 1 : 0); });
+        const list = allStudentsForList().slice().sort(function (a, b) {
+            const ai = isDataComplete(a) ? 1 : 0, bi = isDataComplete(b) ? 1 : 0;
+            if (ai !== bi) return ai - bi;
+            return (isPendingStudent(b) ? 1 : 0) - (isPendingStudent(a) ? 1 : 0);
+        });
         return '<h2 class="title">الطلاب</h2>' +
             (state.activeOnly ? '<div class="msg msg--info">بتشوف الطلاب المسجلين المفعّلين بس. <button class="linkbtn" data-act="show-all">عرض كل الطلاب</button></div>' : '') +
             filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
-                '</tr></thead><tbody>' + list.map(function (s) {
-                    return '<tr><td><b>' + esc(s.name) + '</b>' + (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '') + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
+                '<th>#</th><th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
+                '</tr></thead><tbody>' + list.map(function (s, idx) {
+                    return '<tr><td>' + (idx + 1) + '</td><td><b>' + esc(s.name) + '</b>' + (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
