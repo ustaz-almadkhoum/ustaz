@@ -972,7 +972,7 @@
                 '<div class="stat" data-goto="students-active" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + total + '</div><div class="l">طالب مسجل</div><div class="meta">اضغط لعرض الطلاب</div></div>' +
                 (isOwner() ? '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div><div class="meta">اضغط للحسابات</div></div>' +
                     '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + money(lateTotal) + '</div><div class="l">متأخرات</div><div class="meta">اضغط للحسابات</div></div>' : '') +
-                '<div class="stat"><div class="n">' + state.groups.filter(function (g) { return g.branch && g.days; }).length + '</div><div class="l">مجموعة</div></div>' +
+                '<div class="stat" data-goto="groups" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + state.groups.filter(function (g) { return g.branch && g.days; }).length + '</div><div class="l">مجموعة</div><div class="meta">اضغط لعرض المجموعات</div></div>' +
             '</div>' +
             (state.groups.filter(function (g) { return g.branch && g.days; }).length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
                 '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th>' + (isOwner() ? '<th>متأخرين</th>' : '') + '</tr></thead><tbody>' +
@@ -1482,6 +1482,7 @@
                 const to = el.getAttribute('data-goto');
                 if (to === 'students-active') { state.activeOnly = true; state.view = 'students'; renderShell(); }
                 else if (to === 'fees' && isOwner()) { state.feeGrade = ''; state.view = 'fees'; renderShell(); }
+                else if (to === 'groups') { state.view = 'groups'; renderShell(); }
             });
         });
         app.querySelectorAll('[data-grade]').forEach(function (el) {
