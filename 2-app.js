@@ -193,6 +193,16 @@
         if (/email not confirmed/i.test(m)) return 'الإيميل لسه مش متأكد.';
         if (/user already registered/i.test(m)) return 'الإيميل ده متسجل قبل كده. جرّب تدخل بيه.';
         if (/password should be at least/i.test(m)) return 'الباسورد لازم ٦ حروف على الأقل.';
+        if (/missing_name/i.test(m)) return 'اكتب اسمك الأول.';
+        if (/missing_address/i.test(m)) return 'خانة العنوان ناقصة.';
+        if (/missing_student_phone/i.test(m)) return 'رقم موبايل الطالب ناقص أو مش صحيح.';
+        if (/missing_parent_phone/i.test(m)) return 'رقم موبايل ولي الأمر ناقص أو مش صحيح.';
+        if (/missing_grade/i.test(m)) return 'اختار الصف.';
+        if (/missing_days/i.test(m)) return 'اختار الأيام.';
+        if (/missing_slot_time/i.test(m)) return 'حدّد الميعاد.';
+        if (/missing_branch/i.test(m)) return 'اختار المقر.';
+        if (/missing_track/i.test(m)) return 'اختار الشعبة.';
+        if (/missing_college/i.test(m)) return 'اختار المسار.';
         if (/not_owner/i.test(m)) return 'العملية دي للأستاذ بس.';
         if (/weak_password/i.test(m)) return 'الباسورد الجديد لازم ٨ حروف على الأقل.';
         if (/should be different from the old password/i.test(m)) return 'الباسورد الجديد لازم يكون مختلف عن الباسورد الحالي.';
