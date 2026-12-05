@@ -358,7 +358,13 @@
     }
 
     async function fetchStaffList() {
-        const { data, error } = await sb.from('staff').select('*').order('created_at', { ascending: true });
+        let data = null, error = null;
+        try {
+            const r = await sb.rpc('staff_directory');
+            if (!r.error && Array.isArray(r.data)) { state.staffList = r.data; return; }
+        } catch (e) { /* fallback تحت */ }
+        const res = await sb.from('staff').select('*').order('created_at', { ascending: true });
+        data = res.data; error = res.error;
         if (error) throw error;
         state.staffList = data || [];
     }
