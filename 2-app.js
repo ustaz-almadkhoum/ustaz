@@ -172,6 +172,18 @@
         return '<div class="msg msg--' + (f.kind === 'ok' ? 'ok' : f.kind === 'err' ? 'err' : 'info') + '">' + esc(f.text) + '</div>';
     }
 
+    function claimReasonText(status) {
+        if (status === 'bad_format') return 'الكود لازم يبدأ بـ USTAZ| ويكون فيه كود الكارت. انسخه كامل من رسالة الأستاذ، أو امسح الـQR بالكاميرا.';
+        if (status === 'not_found') return 'الكود ده مش بتاع أي طالب في المنصة. اتأكد إنك نسخته كامل، أو كلّم الأستاذ.';
+        if (status === 'account_linked') return 'حسابك مربوط بالفعل بطالب تاني. لو ده مش صح كلّم الأستاذ.';
+        if (status === 'card_used') return 'الكارت ده اتستخدم قبل كده ومربوط بحساب تاني. كلّم الأستاذ.';
+        if (status === 'other_account') return 'الكارت ده متسجل بحساب تاني. ادخل بالحساب اللي عملت بيه التسجيل الأول.';
+        if (status === 'need_code') return 'الكارت ده محتاج الكود اللي معاه. امسح الـQR من الكارت نفسه، أو اطلب من الأستاذ يبعتلك الكود كامل.';
+        if (status === 'wrong_code') return 'الكود مش مطابق للكارت. راجع آخر جزء في الكود، أو امسح الـQR بالكاميرا.';
+        if (status === 'stale_card') return 'الكارت ده قديم ومفيهوش كود. اطلب من الأستاذ يبعتلك الكود أو يطبع كارت جديد.';
+        return 'مش عرفنا نربط الكارت. اتأكد من الكود أو كلّم الأستاذ.';
+    }
+
     function errText(error) {
         if (!error) return 'حصل خطأ غير معروف.';
         const m = (error.message || '') + ' ' + (error.error_description || '');
@@ -483,14 +495,24 @@
             '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
         bind();
         async function doClaim(code) {
+            const raw = String(code || '').trim();
             try {
-                const r = await sb.rpc('claim_student', { code: code });
-                if (r.error) throw r.error;
-                if (!r.data) { flash('err', 'الكود غلط، أو الكارت ده اتستخدم قبل كده، أو مربوط بحساب تاني. جرّب كارت تاني أو كلّم الأستاذ.'); stopClaimCam(); renderClaim(); return; }
+                let status = '';
+                const r2 = await sb.rpc('claim_student2', { code: raw });
+                if (r2.error && /could not find|does not exist|schema cache|not find the function/i.test(String(r2.error.message || ''))) {
+                    const r1 = await sb.rpc('claim_student', { code: raw });
+                    if (r1.error) throw r1.error;
+                    status = r1.data ? 'ok' : 'unknown';
+                } else if (r2.error) {
+                    throw r2.error;
+                } else {
+                    status = String(r2.data || '');
+                }
+                if (status !== 'ok') { stopClaimCam(); claimMsg('err', claimReasonText(status)); return; }
                 stopClaimCam();
                 await loadStaff();
                 render();
-            } catch (error) { flash('err', errText(error)); stopClaimCam(); renderClaim(); }
+            } catch (error) { stopClaimCam(); claimMsg('err', errText(error)); }
         }
         let claimStream = null, claimRAF = null, claimBusy = false;
         function claimMsg(kind, t) { const e = document.getElementById('claim-status'); if (e) { e.className = 'msg msg--' + kind; e.textContent = t; } }
@@ -544,13 +566,8 @@
         document.getElementById('claimform').addEventListener('submit', async function (ev) {
             ev.preventDefault();
             const code = String(new FormData(ev.target).get('code') || '').trim();
-            try {
-                const r = await sb.rpc('claim_student', { code: code });
-                if (r.error) throw r.error;
-                if (!r.data) { flash('err', 'الكود غلط، أو الكارت ده اتستخدم قبل كده، أو مربوط بحساب تاني. جرّب كارت تاني أو كلّم الأستاذ.'); renderClaim(); return; }
-                await loadStaff();
-                render();
-            } catch (error) { flash('err', errText(error)); renderClaim(); }
+            if (!code) { claimMsg('err', 'اكتب الكود الأول.'); return; }
+            await doClaim(code);
         });
     }
 
@@ -1855,7 +1872,7 @@
         if (!s) return;
         const num = waPhone(s.student_phone || s.parent_phone);
         if (!num) { flash('err', 'مفيش رقم موبايل مسجل للطالب ده. سجّل رقمه الأول من تاب الطلاب.'); render(); return; }
-        const body = 'أهلًا ' + (s.name || '') + '\nده كود كارتك لربط حسابك على منصة الأستاذ محمد المدخوم. انسخه والصقه في خانة «كود الكارت»:\nUSTAZ|' + s.id;
+        const body = 'أهلًا ' + (s.name || '') + '\nده كود كارتك لربط حسابك على منصة الأستاذ محمد المدخوم. انسخه والصقه في خانة «كود الكارت»:\nUSTAZ|' + s.id + (s.link_code ? '|' + s.link_code : '');
         window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(body), '_blank', 'noopener');
         flash('info', 'واتساب فتح على محادثة الطالب والكود في الرسالة — دوس إرسال.');
         render();
