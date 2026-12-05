@@ -42,6 +42,7 @@
 
     const ABS_TPL = 'السلام عليكم، نحيطكم علمًا بأنه تم تسجيل غياب الطالب {الاسم} عن حصة اليوم الموافق {التاريخ} مع الأستاذ محمد المدخوم، أستاذ اللغة العربية، دون إذن مسبق.\nو لذا وجب التنبيه فى حالة تكرار الغياب الحصة القادمة فلن يُسمح بالدخول مرة أخرى.\nولكم كل التقدير والاحترام.';
 
+    let recoveryMode = (function () { try { const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); return h.get('type') === 'recovery'; } catch (e) { return false; } })();
     const app = document.getElementById('app');
     const foot = document.getElementById('foot');
 
@@ -287,6 +288,36 @@
         await loadStaff();
     }
 
+    function renderRecovery() {
+        app.innerHTML = '<div class="login">' + drawFlash() +
+            '<h1>باسورد جديد</h1>' +
+            '<p class="lead">اكتب الباسورد الجديد مرتين.</p>' +
+            '<form id="recform">' +
+            '<div class="field"><label>الباسورد الجديد</label><input type="password" name="p1" dir="ltr" required minlength="6" autocomplete="new-password"></div>' +
+            '<div class="field"><label>الباسورد الجديد تاني</label><input type="password" name="p2" dir="ltr" required minlength="6" autocomplete="new-password"></div>' +
+            '<button class="btn btn--full" type="submit">حفظ الباسورد</button>' +
+            '</form></div>';
+        bind();
+        const form = document.getElementById('recform');
+        form.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(form);
+            const p1 = String(fd.get('p1') || ''), p2 = String(fd.get('p2') || '');
+            if (p1.length < 6) { flash('err', 'الباسورد لازم ٦ حروف على الأقل.'); renderRecovery(); return; }
+            if (p1 !== p2) { flash('err', 'الباسوردين مش زي بعض.'); renderRecovery(); return; }
+            try {
+                const r = await sb.auth.updateUser({ password: p1 });
+                if (r.error) throw r.error;
+                recoveryMode = false;
+                try { history.replaceState(null, '', location.pathname); } catch (e) { }
+                await sb.auth.signOut();
+                state.session = null;
+                flash('ok', 'تم تغيير الباسورد. ادخل بإيميلك والباسورد الجديد.');
+                renderLogin('student');
+            } catch (error) { flash('err', errText(error)); renderRecovery(); }
+        });
+    }
+
     async function signUp(fullName, phone, email, password, kind) {
         const { data, error } = await sb.auth.signUp({
             email: email,
@@ -412,6 +443,7 @@
     /* ---------------- render ---------------- */
 
     function render() {
+        if (recoveryMode) { renderRecovery(); return; }
         if (!state.session) { renderLogin(); return; }
         if (!state.staff && state.offlineStart) {
             app.innerHTML = drawFlash() + '<div class="empty">محتاج نت مرة واحدة عشان تفتح المنصة.<br>وصّل النت واضغط «حاول تاني».</div>' +
@@ -749,6 +781,7 @@
                     : '') +
                 '<div class="field"><label>الإيميل</label><input type="email" name="email" autocomplete="username" dir="ltr" required></div>' +
                 '<div class="field"><label>الباسورد</label><input type="password" name="password" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" dir="ltr" required minlength="6"></div>' +
+                (!isSignup && role === 'student' ? '<div style="text-align:center;margin:-4px 0 10px"><button class="linkbtn" type="button" data-act="forgot">نسيت الباسورد؟</button></div>' : '') +
                 '<button class="btn btn--full" type="submit" id="authbtn">' + (isSignup ? 'تسجيل ' + who : 'دخول ' + who) + '</button>' +
                 '</form>' +
                 '<div style="text-align:center;margin-top:14px">' +
@@ -764,6 +797,17 @@
         bind();
         app.querySelectorAll('[data-act="pick-role"]').forEach(function (btn) {
             btn.addEventListener('click', function () { state.loginRole = btn.getAttribute('data-role'); state.loginMode = 'login'; renderLogin(); });
+        });
+        const forgotBtn = app.querySelector('[data-act="forgot"]');
+        if (forgotBtn) forgotBtn.addEventListener('click', async function () {
+            const em = document.querySelector('#authform [name=email]');
+            const email = String((em && em.value) || '').trim().toLowerCase();
+            if (!email) { flash('err', 'اكتب إيميلك الأول، وبعدين دوس «نسيت الباسورد».'); renderLogin(); return; }
+            try {
+                await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/?reset=1' });
+                flash('ok', 'لو الإيميل ده متسجل عندنا، هيوصلك لينك على إيميلك تحط منه باسورد جديد. بص في «الوارد» أو «السبام».');
+            } catch (error) { flash('err', errText(error)); }
+            renderLogin();
         });
         const form = document.getElementById('authform');
         if (!form) return;
@@ -801,7 +845,14 @@
                 state.view = 'home';
                 await refreshView();
             } catch (error) {
-                flash('err', errText(error));
+                const em = String((error && (error.message || error.error_description)) || '');
+                if (/invalid login credentials/i.test(em) && role === 'student') {
+                    flash('err', 'الإيميل أو الباسورد غلط. ولو إنت الأستاذ أو مشرف، ادخل من تبويب «تسجيل دخول مشرف».');
+                } else if (/invalid login credentials/i.test(em) && role === 'staff') {
+                    flash('err', 'الإيميل أو الباسورد غلط. اتأكد من الإيميل والباسورد، ولو إنت طالب ادخل من تبويب «تسجيل دخول طالب».');
+                } else {
+                    flash('err', errText(error));
+                }
                 render();
             }
         });
