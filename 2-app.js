@@ -681,7 +681,7 @@
     const CONTENT_SECTIONS = [
         { id: 'sharh', title: 'محاضرات الشرح', note: 'شرح المنهج حصة بحصة' },
         { id: 'review', title: 'محاضرات المراجعات', note: 'مراجعات وملخصات قبل الامتحان' },
-        { id: 'pdf', title: 'الملازم والملفات PDF', note: 'ملازم وواجبات تقدر تنزّلها' }
+        { id: 'pdf', title: 'الملازم والملفات PDF', note: 'ملازم وواجبات تفتحها وتذاكر منها' }
     ];
 
     const ART_SHARH = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a0812"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#ga)"/><path d="M0 64c20-10 40 4 60-4s40-16 60-6v26H0z" fill="#8f0d22" opacity=".55"/><rect x="14" y="12" width="92" height="44" rx="6" fill="#10231b" stroke="#d4af37" stroke-width="1.4"/><path d="M24 26h40M24 34h58M24 42h28" stroke="#fdf8ef" stroke-width="2.2" stroke-linecap="round" opacity=".85"/><circle cx="94" cy="46" r="5.5" fill="#c8102e"/><path d="M90 52l-7 11" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/></svg>';
@@ -724,9 +724,120 @@
         return CONTENT_SECTIONS.filter(function (x) { return x.id === id; })[0] || null;
     }
 
+    const CONTENT_BUCKET = 'content';
+
+    function contentPrefix(secId, grade, subject) {
+        const gi = GRADES.indexOf(grade);
+        const names = SUBJECTS.map(function (s) { return s.name; });
+        const si = names.indexOf(subject);
+        return secId + '/g' + (gi + 1) + '/s' + (si + 1) + '/';
+    }
+
+    function openContentFiles(secId, grade, subject) {
+        const sec = contentSectionById(secId);
+        const prefix = contentPrefix(secId, grade, subject);
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>' + esc((sec ? sec.title : '') + ' — ' + gradeLabel(grade) + ' — ' + subject) + '</h3>' +
+            '<div id="cf-list"><div class="msg msg--info">بنجيب الملفات…</div></div>' +
+            (can('register') ? '<div class="field" style="margin-top:10px"><label>ارفع ملف PDF</label><input type="file" id="cf-file" accept="application/pdf"></div>' +
+                '<div class="actions"><button class="btn" type="button" id="cf-up">رفع الملف</button></div>' : '') +
+            '<div class="actions" style="margin-top:10px"><button class="btn btn--ghost" type="button" data-close>إغلاق</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+        const listBox = wrap.querySelector('#cf-list');
+        const load = async function () {
+            const r = await sb.storage.from(CONTENT_BUCKET).list(prefix.replace(/\/$/, ''), { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+            if (r.error) { listBox.innerHTML = '<div class="msg msg--err">' + esc(errText(r.error)) + '</div>'; return; }
+            const items = (r.data || []).filter(function (it) { return it && it.id && it.name; });
+            if (!items.length) {
+                listBox.innerHTML = '<div class="msg msg--info">مفيش ملفات هنا لسه.' + (can('register') ? ' ارفع أول ملف من تحت.' : '') + '</div>';
+                return;
+            }
+            listBox.innerHTML = items.map(function (it) {
+                const i = it.name.indexOf('-');
+                const title = decodeURIComponent(i > 0 ? it.name.slice(i + 1) : it.name);
+                return '<div class="row" style="justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(212,175,55,.2)">' +
+                    '<span style="font-size:14px">' + esc(title) + '</span>' +
+                    '<span class="row" style="gap:6px">' +
+                    '<button class="btn btn--sm" type="button" data-openpdf="' + esc(it.name) + '" data-title="' + esc(title) + '">افتح</button>' +
+                    (isOwner() ? '<button class="btn btn--danger btn--sm" type="button" data-delfile="' + esc(it.name) + '">حذف</button>' : '') +
+                    '</span></div>';
+            }).join('');
+            listBox.querySelectorAll('[data-openpdf]').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    openPdfViewer(prefix + b.getAttribute('data-openpdf'), b.getAttribute('data-title'));
+                });
+            });
+            listBox.querySelectorAll('[data-delfile]').forEach(function (b) {
+                b.addEventListener('click', async function () {
+                    if (!confirm('تحذف الملف ده؟')) return;
+                    const rr = await sb.storage.from(CONTENT_BUCKET).remove([prefix + b.getAttribute('data-delfile')]);
+                    if (rr.error) { alert(errText(rr.error)); return; }
+                    await load();
+                });
+            });
+        };
+        const up = wrap.querySelector('#cf-up');
+        if (up) {
+            up.addEventListener('click', async function () {
+                const input = wrap.querySelector('#cf-file');
+                const f = input && input.files && input.files[0];
+                if (!f) { alert('اختار ملف PDF الأول.'); return; }
+                if (String(f.type || '').indexOf('pdf') === -1 && !/\.pdf$/i.test(f.name)) { alert('الملف لازم يكون PDF.'); return; }
+                up.disabled = true;
+                const path = prefix + Date.now() + '-' + encodeURIComponent(String(f.name || 'file.pdf').replace(/[\\/]/g, '_'));
+                const rr = await sb.storage.from(CONTENT_BUCKET).upload(path, f, { contentType: 'application/pdf' });
+                up.disabled = false;
+                if (rr.error) { alert(errText(rr.error)); return; }
+                input.value = '';
+                await load();
+            });
+        }
+        load();
+    }
+
+    async function openPdfViewer(path, title) {
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal" style="max-width:900px;width:96vw"><h3>' + esc(title || 'ملف PDF') + '</h3>' +
+            '<div class="msg msg--info" style="margin-bottom:8px">الملف للعرض جوه المنصة بس — التحميل مش متاح.</div>' +
+            '<div id="pdfbox" style="height:70vh;background:#1b1b1b;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#d4af37">بنجهّز الملف…</div>' +
+            '<div class="actions" style="margin-top:10px"><button class="btn btn--ghost" type="button" data-close>إغلاق</button></div></div>';
+        document.body.appendChild(wrap);
+        let blobUrl = '';
+        const close = function () { if (blobUrl) URL.revokeObjectURL(blobUrl); wrap.remove(); };
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) close();
+        });
+        wrap.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+        wrap.addEventListener('keydown', function (ev) {
+            const k = String(ev.key || '').toLowerCase();
+            if ((ev.ctrlKey || ev.metaKey) && (k === 's' || k === 'p' || k === 'u')) ev.preventDefault();
+        });
+        const box = wrap.querySelector('#pdfbox');
+        try {
+            const res = await sb.storage.from(CONTENT_BUCKET).createSignedUrl(path, 180);
+            if (res.error) throw res.error;
+            const r = await fetch(res.data.signedUrl);
+            const blob = await r.blob();
+            blobUrl = URL.createObjectURL(blob);
+            const frame = document.createElement('iframe');
+            frame.src = blobUrl + '#toolbar=0&navpanes=0&scrollbar=1&view=FitH';
+            frame.style.cssText = 'width:100%;height:100%;border:0;background:#fff';
+            box.innerHTML = '';
+            box.style.display = 'block';
+            box.appendChild(frame);
+        } catch (e) {
+            box.textContent = 'مش قادر أفتح الملف دلوقتي.';
+        }
+    }
+
     function viewContent() {
         return '<h2 class="title">المحتوى</h2>' +
-            '<div class="msg msg--info">دي معاينة شكل صفحة المحتوى اللي الطالب هيشوفها. لسه مفيش ملفات مرفوعة، وأول ما نرفع المحتوى هيفتح من هنا.</div>' +
+            '<div class="msg msg--info">اختار القسم والصف والمادة، وبعدها تقدر ترفع ملفات PDF أو تفتح المرفوع. الملفات بتتفتح للعرض جوه المنصة.</div>' +
             contentTilesHtml();
     }
 
@@ -1735,8 +1846,7 @@
                 const parts = String(btn.getAttribute('data-branch') || '').split('|');
                 const sec = contentSectionById(parts[0]);
                 if (!sec) return;
-                flash('info', sec.title + ' — ' + parts[1] + ' — ' + parts[2] + ': لسه مفيش محتوى مرفوع هنا. الأستاذ محمد هيرفعه قريب.');
-                render();
+                openContentFiles(parts[0], parts[1], parts[2]);
             });
         });
         app.querySelectorAll('[data-filter]').forEach(function (sel) {
