@@ -63,6 +63,7 @@
         activeOnly: false,
         feeGrade: '',
         feeRates: {},
+        focusGroup: '',
         busy: false,
         flash: null,
     };
@@ -1259,7 +1260,7 @@
                         return '<tr style="background:rgba(212,175,55,.14)"><td colspan="3"><b>' + esc(placeLabel(b)) + '</b></td>' +
                                 '<td><b>' + tot + '</b></td>' + (isOwner() ? '<td><b>' + lateSum + '</b></td>' : '') + '</tr>' +
                             rows.map(function (g) {
-                                return '<tr><td></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
+                                return '<tr data-gogroup="' + esc([g.branch || '', g.days, g.slot_time || ''].join('|')) + '" style="cursor:pointer"><td></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
                                     '</td><td>' + esc(g.students) + '</td>' + (isOwner() ? '<td>' + esc(g.late_fees) + '</td>' : '') + '</tr>';
                             }).join('');
                     }).join('');
@@ -1506,7 +1507,8 @@
                     (s.student_phone ? ' <span class="meta" dir="ltr">' + esc(s.student_phone) + '</span>' : '') +
                     (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : '') + '</div>';
             }).join('');
-            return '<div class="card" data-group-toggle="' + esc(gkey) + '" role="button" tabindex="0" style="cursor:pointer">' +
+            return '<div class="card" id="grp-' + esc(gkey) + '" data-group-toggle="' + esc(gkey) + '" role="button" tabindex="0" style="cursor:pointer' +
+                (state.focusGroup === gkey ? ';border:2px solid #d4af37;box-shadow:0 0 0 3px rgba(212,175,55,.3)' : '') + '">' +
                 '<h4 style="margin-bottom:4px">' + esc(g.days) + ' — ' + esc(fmtTime(g.slot_time)) + '</h4>' +
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
                 '<div class="meta" style="margin-top:8px;color:#d4af37">' + (open ? 'اضغط للإخفاء ▲' : 'اضغط لعرض الطلاب (' + g.list.length + ') ▼') + '</div>' +
@@ -1834,6 +1836,22 @@
                 if (!isOwner()) return;
                 state.feeGrade = el.getAttribute('data-grade') || '';
                 loadView();
+            });
+        });
+        app.querySelectorAll('[data-gogroup]').forEach(function (row) {
+            row.addEventListener('click', function () {
+                const k = row.getAttribute('data-gogroup') || '';
+                state.openGroups = state.openGroups || {};
+                state.openGroups[k] = true;
+                state.focusGroup = k;
+                state.view = 'groups';
+                renderShell();
+                let tries = 0;
+                const t = setInterval(function () {
+                    const el = Array.prototype.find.call(app.querySelectorAll('[data-group-toggle]'), function (e) { return e.getAttribute('data-group-toggle') === k; });
+                    if (el) { try { el.scrollIntoView({ block: 'center' }); } catch (e) {} clearInterval(t); }
+                    else if (++tries > 20) { clearInterval(t); }
+                }, 150);
             });
         });
         app.querySelectorAll('[data-group-toggle]').forEach(function (btn) {
