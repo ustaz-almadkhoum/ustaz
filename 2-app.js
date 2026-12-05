@@ -491,6 +491,7 @@
                 return '<option value="' + esc(d) + '"' + (sp.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div>' +
             '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((sp.slot_time || '').slice(0, 5)) + '" required></div>' +
+            '<div class="field"><label>المصروفات (جنيه)</label><input type="number" name="fees_amount" inputmode="numeric" min="0" max="100000" step="1" dir="ltr" placeholder="300" value="' + esc(String(sp.fees_amount == null ? '' : sp.fees_amount)) + '" required></div>' +
             '<div class="field"><label>المقر</label>' +
                 '<div class="msg msg--info" id="branch-auto" style="margin:0">اختار الأيام الأول عشان نحدد المقر.</div>' +
                 '<select name="branch" id="branch-manual" style="display:none"><option value="">— اختار (اختياري) —</option>' + BRANCHES.map(function (b) {
@@ -537,7 +538,8 @@
             syncBranch();
             const ok = String(fd.get('address') || '').trim() && phoneOk(fd.get('student_phone')) && phoneOk(fd.get('parent_phone')) &&
                 st.g && (st.than ? String(fd.get('sheba') || '') : String(fd.get('masar') || '')) &&
-                String(fd.get('days') || '') && /^[0-9]{2}:[0-9]{2}/.test(String(fd.get('slot_time') || ''));
+                String(fd.get('days') || '') && /^[0-9]{2}:[0-9]{2}/.test(String(fd.get('slot_time') || '')) &&
+                /^[0-9]{1,6}$/.test(String(fd.get('fees_amount') || '').trim()) && Number(fd.get('fees_amount')) >= 0 && Number(fd.get('fees_amount')) <= 100000;
             go.disabled = !ok;
         };
         form.addEventListener('input', check);
@@ -559,7 +561,8 @@
                     p_address: String(fd.get('address')).trim(), p_student_phone: String(fd.get('student_phone')).trim(),
                     p_parent_phone: String(fd.get('parent_phone')).trim(), p_grade: gSel,
                     p_track: thanSel ? String(fd.get('sheba')).trim() : '', p_college: thanSel ? '' : String(fd.get('masar')).trim(),
-                    p_branch: branchVal, p_days: dSel, p_slot_time: slotVal || null
+                    p_branch: branchVal, p_days: dSel, p_slot_time: slotVal || null,
+                    p_fees_amount: Number(fd.get('fees_amount'))
                 });
                 if (r.error) throw r.error;
                 if (!r.data) { flash('err', 'بياناتك اتسجلت قبل كده.'); }
