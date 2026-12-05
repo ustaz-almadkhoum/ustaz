@@ -30,6 +30,8 @@
     function isPendingStudent(s) { return !!(s && s.signup_user_id && !s.user_id); }
     function whereLabel(g, b) { return [gradeLabel(g), placeLabel(b)].filter(Boolean).join(' — '); }
     const DAY_GROUPS = ['السبت والثلاثاء', 'الأحد والأربعاء', 'الإثنين والخميس'];
+    const DAY_BRANCH = { 'السبت والثلاثاء': 'التمليك', 'الإثنين والخميس': 'ش الجيش' };
+    function branchForDays(d) { return DAY_BRANCH[d] || ''; }
     const GRADE_KINDS = ['تسميع', 'امتحان'];
     const MSG_KINDS = ['غياب', 'درجة تسميع', 'درجة امتحان', 'عامة'];
 
@@ -1019,14 +1021,39 @@
     }
 
     function viewGroups() {
+        const groups = {};
+        const noDays = [];
+        state.students.forEach(function (s) {
+            if (!s.days) { noDays.push(s); return; }
+            const k = [s.branch || '', s.days, s.slot_time || ''].join('|');
+            if (!groups[k]) groups[k] = { branch: s.branch || '', days: s.days, slot_time: s.slot_time || '', list: [] };
+            groups[k].list.push(s);
+        });
+        const arr = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+            return String(a.branch).localeCompare(String(b.branch), 'ar') ||
+                String(a.days).localeCompare(String(b.days), 'ar') ||
+                String(a.slot_time).localeCompare(String(b.slot_time));
+        });
+        const lateMap = {};
+        (state.groups || []).forEach(function (g) { lateMap[[g.branch || '', g.days, g.slot_time || ''].join('|')] = g.late_fees; });
+        const cards = arr.map(function (g) {
+            const late = Number(lateMap[[g.branch || '', g.days, g.slot_time || ''].join('|')] || 0);
+            const names = g.list.map(function (s) {
+                return '<span class="pill" style="margin:0 4px 6px 0;display:inline-block">' + esc(s.name) + '</span>';
+            }).join('');
+            return '<div class="card"><h4 style="margin-bottom:4px">' + esc(placeLabel(g.branch) || 'بدون مقر') + ' — ' + esc(g.days) + ' — ' + fmtTime(g.slot_time) + '</h4>' +
+                '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
+                '<div style="margin-top:8px">' + names + '</div></div>';
+        }).join('');
         return '<h2 class="title">المجموعات</h2>' +
-            (state.groups.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>عدد الطلاب</th>' + (isOwner() ? '<th>متأخرين</th>' : '') + '</tr></thead><tbody>' +
-                state.groups.map(function (g) {
-                    return '<tr><td><b>' + esc(placeLabel(g.branch)) + '</b></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
-                        '</td><td>' + esc(g.students) + '</td>' + (isOwner() ? '<td>' + esc(g.late_fees) + '</td>' : '') + '</tr>';
-                }).join('') + '</tbody></table></div>'
-                : '<div class="empty">لسه مفيش مجموعات.</div>');
+            '<div class="msg msg--info">المجموعة = المقر + الأيام + الميعاد. أي طالب ليه نفس التلاتة يبقى في نفس المجموعة.</div>' +
+            (arr.length ? '<div class="meta" style="margin-bottom:8px">' + arr.length + ' مجموعة — ' + state.students.filter(function (s) { return !!s.days; }).length + ' طالب متوزعين</div>' + cards
+                : '<div class="empty">لسه مفيش مجموعات. أول ما الطلبة تختار الأيام والميعاد هتظهر هنا.</div>') +
+            (noDays.length ? '<h3 class="sub">طلاب لسه من غير أيام (' + noDays.length + ')</h3>' +
+                '<div class="card"><div class="meta" style="margin-bottom:6px">دول مش داخلين أي مجموعة. حدّد لهم الأيام والميعاد من «تعديل» في تاب الطلبة.</div>' +
+                noDays.map(function (s) {
+                    return '<div style="margin-bottom:4px">' + esc(s.name) + ' <span class="meta">— ' + esc(placeLabel(s.branch) || 'بدون مقر') + '</span></div>';
+                }).join('') + '</div>' : '');
     }
 
     function viewMessages() {
@@ -1170,7 +1197,7 @@
                 grade: mGrade || null,
                 track: mThan ? (String(fd.get('sheba') || '').trim() || null) : null,
                 college: mThan ? null : (String(fd.get('masar') || '').trim() || null),
-                branch: String(fd.get('branch') || '') || null,
+                branch: branchForDays(String(fd.get('days') || '')) || String(fd.get('branch') || '') || null,
                 days: String(fd.get('days') || '') || null,
                 slot_time: String(fd.get('slot_time') || '') || null,
             };
