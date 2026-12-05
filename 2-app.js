@@ -315,6 +315,15 @@
         state.students = list;
     }
 
+    async function loadLinkCodes() {
+        const res = await sb.rpc('card_link_codes');
+        if (res.error) return false;
+        const byId = {};
+        (res.data || []).forEach(function (r) { byId[r.student_id || r.id] = r.link_code; });
+        (state.students || []).forEach(function (s) { s.link_code = byId[s.id] || ''; });
+        return true;
+    }
+
     async function fetchGroups() {
         const { data, error } = await sb.from('groups_overview').select('*');
         if (error) throw error;
@@ -477,7 +486,7 @@
             try {
                 const r = await sb.rpc('claim_student', { code: code });
                 if (r.error) throw r.error;
-                if (!r.data) { flash('err', 'الكود غلط أو الكارت ده مربوط بحساب تاني. اتأكد من الكود أو كلّم الأستاذ.'); stopClaimCam(); renderClaim(); return; }
+                if (!r.data) { flash('err', 'الكود غلط، أو الكارت ده اتستخدم قبل كده، أو مربوط بحساب تاني. جرّب كارت تاني أو كلّم الأستاذ.'); stopClaimCam(); renderClaim(); return; }
                 stopClaimCam();
                 await loadStaff();
                 render();
@@ -538,7 +547,7 @@
             try {
                 const r = await sb.rpc('claim_student', { code: code });
                 if (r.error) throw r.error;
-                if (!r.data) { flash('err', 'الكود غلط أو الكارت ده مربوط بحساب تاني. اتأكد من الكود أو كلّم الأستاذ.'); renderClaim(); return; }
+                if (!r.data) { flash('err', 'الكود غلط، أو الكارت ده اتستخدم قبل كده، أو مربوط بحساب تاني. جرّب كارت تاني أو كلّم الأستاذ.'); renderClaim(); return; }
                 await loadStaff();
                 render();
             } catch (error) { flash('err', errText(error)); renderClaim(); }
@@ -771,7 +780,7 @@
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
             if (state.view === 'groups') { await fetchGroups(); }
             if (state.view === 'messages') { await fetchStudents(); await fetchMessages(); if (isOwner()) { await fetchStaffList(); } }
-            if (state.view === 'cards') { await fetchStudents(); }
+            if (state.view === 'cards') { await fetchStudents(); await loadLinkCodes(); }
             if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'supervisors') { await fetchStaffList(); }
         } catch (error) {
@@ -1640,7 +1649,7 @@
         let qr = null;
         try {
             qr = window.qrcode(0, 'H');
-            qr.addData('USTAZ|' + student.id);
+            qr.addData('USTAZ|' + student.id + (student.link_code ? '|' + student.link_code : ''));
             qr.make();
         } catch (error) {
             return 'مش قادر أولّد الكود';
