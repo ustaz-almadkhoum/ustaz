@@ -1025,6 +1025,7 @@
         try {
             if (state.view === 'home') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
+            if (state.view === 'students') { await fetchGroups(); }
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
             if (state.view === 'groups') { await fetchStudents(); await fetchGroups(); }
@@ -1152,7 +1153,7 @@
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
-                        '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button>' : '') +
+                        '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button> <button class="btn btn--ghost btn--sm" data-move="' + esc(s.id) + '">نقل</button>' : '') +
                         (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">مفيش طلاب مطابقين. ' + (can('register') ? 'اضغط «+ طالب جديد».' : '') + '</div>');
@@ -1650,15 +1651,16 @@
                 if (student) openStudentModal(student);
             });
         });
+        app.querySelectorAll('[data-move]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const s = findStudent(btn.getAttribute('data-move'));
+                if (s) openMoveModal(s);
+            });
+        });
         app.querySelectorAll('[data-del]').forEach(function (btn) {
-            btn.addEventListener('click', async function () {
-                const id = btn.getAttribute('data-del');
-                if (!confirm('متأكد إنك عايز تحذف الطالب ده؟')) return;
-                const { error } = await sb.from('students').delete().eq('id', id);
-                if (error) { alert(errText(error)); return; }
-                flash('ok', 'تم حذف الطالب.');
-                await fetchStudents();
-                await loadView();
+            btn.addEventListener('click', function () {
+                const s = findStudent(btn.getAttribute('data-del'));
+                if (s) openDeleteModal(s);
             });
         });
         app.querySelectorAll('[data-wa-send]').forEach(function (a) {
@@ -2275,6 +2277,94 @@
         document.body.classList.add('printing');
         window.print();
         setTimeout(function () { document.body.classList.remove('printing'); area.remove(); }, 800);
+    }
+
+    /* ---------------- move / delete student ---------------- */
+
+    function openMoveModal(student) {
+        const cur = {
+            branch: student.branch || '',
+            days: student.days || '',
+            slot: String(student.slot_time || '').slice(0, 5),
+        };
+        const seen = {};
+        const groupOpts = (state.groups || []).filter(function (g) {
+            return g.branch && g.days && g.slot_time;
+        }).map(function (g) {
+            const key = [g.branch, g.days, String(g.slot_time)].join('|');
+            if (seen[key]) return '';
+            seen[key] = 1;
+            const isCur = (g.branch === cur.branch && g.days === cur.days && String(g.slot_time).slice(0, 5) === cur.slot);
+            return '<option value="' + esc(key) + '"' + (isCur ? ' selected' : '') + '>' +
+                esc(placeLabel(g.branch) + ' — ' + g.days + ' — ' + fmtTime(g.slot_time)) + ' — ' + (g.students || 0) + ' طالب</option>';
+        }).join('');
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>نقل طالب لمجموعة تانية</h3>' +
+            '<div class="msg msg--info">الطالب: <b>' + esc(student.name) + '</b><br>دلوقتي في: ' + esc(placeLabel(cur.branch) || '—') + ' — ' + esc(cur.days || '—') + ' — ' + esc(fmtTime(cur.slot) || '—') + '</div>' +
+            '<div class="field"><label>اختار المجموعة (بيملا الخانات تحت لوحده)</label><select id="mv-group"><option value="">— اختار —</option>' + groupOpts + '</select></div>' +
+            '<div class="grid2"><div class="field"><label>المقر</label><select name="branch">' + BRANCHES.map(function (b) {
+                return '<option value="' + esc(b) + '"' + (cur.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
+            }).join('') + '</select></div>' +
+            '<div class="field"><label>الأيام</label><select name="days">' + DAY_GROUPS.map(function (d) {
+                return '<option value="' + esc(d) + '"' + (cur.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
+            }).join('') + '</select></div></div>' +
+            '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc(cur.slot) + '"></div>' +
+            '<div class="actions"><button class="btn" type="button" id="mv-go">نقل الطالب</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+        const sel = wrap.querySelector('#mv-group');
+        sel.addEventListener('change', function () {
+            const v = String(sel.value || '');
+            if (!v) return;
+            const parts = v.split('|');
+            wrap.querySelector('[name=branch]').value = parts[0] || '';
+            wrap.querySelector('[name=days]').value = parts[1] || '';
+            wrap.querySelector('[name=slot_time]').value = String(parts[2] || '').slice(0, 5);
+        });
+        const go = wrap.querySelector('#mv-go');
+        go.addEventListener('click', async function () {
+            const branch = wrap.querySelector('[name=branch]').value;
+            const days = wrap.querySelector('[name=days]').value;
+            const slot = wrap.querySelector('[name=slot_time]').value;
+            if (!branch || !days || !slot) { alert('اختار المقر والأيام والميعاد.'); return; }
+            go.disabled = true;
+            const { error } = await sb.from('students').update({ branch: branch, days: days, slot_time: slot }).eq('id', student.id);
+            if (error) { go.disabled = false; alert(errText(error)); return; }
+            wrap.remove();
+            flash('ok', 'تم نقل الطالب لـ' + placeLabel(branch) + ' — ' + days + ' — ' + fmtTime(slot));
+            await fetchStudents();
+            await loadView();
+        });
+    }
+
+    function openDeleteModal(student) {
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>حذف طالب</h3>' +
+            '<div class="msg msg--err">هتحذف <b>' + esc(student.name) + '</b> نهائيًا من المنصة — بياناته وحضوره ودرجاته. مفيش رجوع بعد كده.</div>' +
+            '<div class="meta">' + esc(placeLabel(student.branch) || '—') + ' — ' + esc(student.days || '—') + ' — ' + esc(fmtTime(student.slot_time) || '—') + '</div>' +
+            '<div class="field" style="margin-top:12px"><label>للتأكيد اكتب كلمة «حذف» في الخانة</label><input type="text" id="delword" autocomplete="off" placeholder="حذف"></div>' +
+            '<div class="actions"><button class="btn btn--danger" type="button" id="delgo" disabled>احذف الطالب نهائيًا</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+        const word = wrap.querySelector('#delword');
+        const go = wrap.querySelector('#delgo');
+        word.addEventListener('input', function () { go.disabled = word.value.trim() !== 'حذف'; });
+        go.addEventListener('click', async function () {
+            if (word.value.trim() !== 'حذف') return;
+            go.disabled = true;
+            const { error } = await sb.from('students').delete().eq('id', student.id);
+            if (error) { go.disabled = false; alert(errText(error)); return; }
+            wrap.remove();
+            flash('ok', 'تم حذف الطالب.');
+            await fetchStudents();
+            await loadView();
+        });
     }
 
     /* ---------------- camera scan ---------------- */
