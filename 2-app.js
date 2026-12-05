@@ -437,9 +437,15 @@
             }).join('') + '</select></div>' +
             '<div class="field" id="fld-masar"><label>المسار (خاص بطلاب البكالوريا)</label><select name="masar"><option value="">— اختار —</option>' + opts(MASAR_OPTIONS, sp.college || '') + '</select></div>' +
             '<div class="field" id="fld-sheba"><label>الشعبة (خاص بطلاب الثانوية العامة)</label><select name="sheba"><option value="">— اختار —</option>' + opts(SHEBA_OPTIONS, sp.track || '') + '</select></div>' +
-            '<div class="field"><label>المقر</label><select name="branch" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
-                return '<option value="' + esc(b) + '"' + (sp.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
+            '<div class="field"><label>الأيام</label><select name="days" required><option value="">— اختار —</option>' + DAY_GROUPS.map(function (d) {
+                return '<option value="' + esc(d) + '"' + (sp.days === d ? ' selected' : '') + '>' + esc(d) + '</option>';
             }).join('') + '</select></div>' +
+            '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" value="' + esc((sp.slot_time || '').slice(0, 5)) + '" required></div>' +
+            '<div class="field"><label>المقر</label>' +
+                '<div class="msg msg--info" id="branch-auto" style="margin:0">اختار الأيام الأول عشان نحدد المقر.</div>' +
+                '<select name="branch" id="branch-manual" style="display:none"><option value="">— اختار (اختياري) —</option>' + BRANCHES.map(function (b) {
+                    return '<option value="' + esc(b) + '"' + (sp.branch === b ? ' selected' : '') + '>' + esc(placeLabel(b)) + '</option>';
+                }).join('') + '</select></div>' +
             '<button class="btn btn--full" type="submit" id="pform-go" disabled>إرسال البيانات</button></form>' +
             '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
         bind();
@@ -448,6 +454,25 @@
         const phoneOk = function (v) { return /^[0-9+ ]{8,16}$/.test(String(v || '').trim()); };
         const fldMasar = document.getElementById('fld-masar');
         const fldSheba = document.getElementById('fld-sheba');
+        const daysSel = form.querySelector('[name=days]');
+        const branchAuto = document.getElementById('branch-auto');
+        const branchManual = document.getElementById('branch-manual');
+        const syncBranch = function () {
+            const d = String(daysSel.value || '');
+            const auto = branchForDays(d);
+            if (d === 'الأحد والأربعاء') {
+                branchAuto.style.display = 'none';
+                branchManual.style.display = '';
+            } else if (auto) {
+                branchManual.style.display = 'none';
+                branchAuto.style.display = '';
+                branchAuto.textContent = 'المقر: ' + placeLabel(auto) + ' — بيتحدد لوحده من الأيام.';
+            } else {
+                branchManual.style.display = 'none';
+                branchAuto.style.display = '';
+                branchAuto.textContent = 'اختار الأيام الأول عشان نحدد المقر.';
+            }
+        };
         const syncTrackFields = function () {
             const fd0 = new FormData(form);
             const g0 = String(fd0.get('grade') || '');
@@ -459,8 +484,10 @@
         const check = function () {
             const st = syncTrackFields();
             const fd = st.fd;
+            syncBranch();
             const ok = String(fd.get('address') || '').trim() && phoneOk(fd.get('student_phone')) && phoneOk(fd.get('parent_phone')) &&
-                st.g && (st.than ? String(fd.get('sheba') || '') : String(fd.get('masar') || '')) && String(fd.get('branch') || '');
+                st.g && (st.than ? String(fd.get('sheba') || '') : String(fd.get('masar') || '')) &&
+                String(fd.get('days') || '') && /^[0-9]{2}:[0-9]{2}/.test(String(fd.get('slot_time') || ''));
             go.disabled = !ok;
         };
         form.addEventListener('input', check);
@@ -475,10 +502,14 @@
             try {
                 const gSel = String(fd.get('grade'));
                 const thanSel = isThanawi(gSel);
+                const dSel = String(fd.get('days') || '');
+                const branchVal = branchForDays(dSel) || String(fd.get('branch') || '') || null;
+                const slotVal = String(fd.get('slot_time') || '');
                 const r = await sb.rpc('student_submit_profile', {
                     p_address: String(fd.get('address')).trim(), p_student_phone: String(fd.get('student_phone')).trim(),
                     p_parent_phone: String(fd.get('parent_phone')).trim(), p_grade: gSel,
-                    p_track: thanSel ? String(fd.get('sheba')).trim() : '', p_college: thanSel ? '' : String(fd.get('masar')).trim(), p_branch: String(fd.get('branch'))
+                    p_track: thanSel ? String(fd.get('sheba')).trim() : '', p_college: thanSel ? '' : String(fd.get('masar')).trim(),
+                    p_branch: branchVal, p_days: dSel, p_slot_time: slotVal || null
                 });
                 if (r.error) throw r.error;
                 if (!r.data) { flash('err', 'بياناتك اتسجلت قبل كده.'); }
