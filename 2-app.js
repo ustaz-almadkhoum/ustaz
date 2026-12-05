@@ -1434,6 +1434,7 @@
         });
         const ratesCard = '<div class="card"><h3 class="sub" style="margin-top:0">المبلغ الفعلي (لك بس)</h3>' +
             '<div class="meta">ده الرقم اللي بيتحسب بيه الإجمالي. الطالب شايف مبلغه اللي كتبه زي ما هو، ومش شايف الحقل ده.</div>' +
+            '<div class="meta">سيبه فاضي = لسه متحددش (بيتحسب بمبلغ الطالب اللي كتبه). اكتب ٠ = بلا مصروفات (بيتحسب صفر).</div>' +
             (comboArr.length ? '<div class="tablewrap"><table><thead><tr><th>المقر</th><th>الصف</th><th>طلاب</th><th>المبلغ الفعلي</th></tr></thead><tbody>' +
                 comboArr.map(function (c) {
                     const k = [c.branch, c.grade].join('|');
@@ -1468,7 +1469,7 @@
                 list.map(function (s) {
                     return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(whereLabel(s.grade, s.branch)) + '</div></td>' +
                         '<td>' + money(s.fees_amount) + '</td>' +
-                        '<td>' + (rateFor(s) != null ? '<b>' + money(rateFor(s)) + '</b>' : '<span class="meta">—</span>') + '</td>' +
+                        '<td>' + (rateFor(s) != null ? (Number(rateFor(s)) === 0 ? '<span class="meta">بلا مصروفات</span>' : '<b>' + money(rateFor(s)) + '</b>') : '<span class="meta">—</span>') + '</td>' +
                         '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status || '—') + '</span></td>' +
                         '<td>' + fmtDate(s.fees_paid_on) + '</td>' +
                         '<td class="actions">' + (can('register')
