@@ -1435,7 +1435,7 @@
         });
         const lateMap = {};
         (state.groups || []).forEach(function (g) { lateMap[[g.branch || '', g.days, g.slot_time || ''].join('|')] = g.late_fees; });
-        const cards = arr.map(function (g) {
+        const cardFor = function (g) {
             const late = Number(lateMap[[g.branch || '', g.days, g.slot_time || ''].join('|')] || 0);
             const gkey = [g.branch || '', g.days, g.slot_time || ''].join('|');
             const open = !!(state.openGroups && state.openGroups[gkey]);
@@ -1445,17 +1445,32 @@
                     (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : '') + '</div>';
             }).join('');
             return '<div class="card" data-group-toggle="' + esc(gkey) + '" role="button" tabindex="0" style="cursor:pointer">' +
-                '<h4 style="margin-bottom:4px">' + esc(placeLabel(g.branch) || 'بدون مقر') + ' — ' + esc(g.days) + ' — ' + fmtTime(g.slot_time) + '</h4>' +
+                '<h4 style="margin-bottom:4px">' + esc(g.days) + ' — ' + esc(fmtTime(g.slot_time)) + '</h4>' +
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
                 '<div class="meta" style="margin-top:8px;color:#d4af37">' + (open ? 'اضغط للإخفاء ▲' : 'اضغط لعرض الطلاب (' + g.list.length + ') ▼') + '</div>' +
                 (open ? '<div style="margin-top:8px">' + names + '</div>' : '') +
                 (isOwner() ? '<div style="margin-top:10px"><button class="btn btn--danger btn--sm" type="button" data-group-del="' + esc(gkey) + '" data-group-n="' + g.list.length + '">حذف المجموعة</button></div>' : '') + '</div>';
+        };
+        const byBranch = {};
+        arr.forEach(function (g) {
+            const b = g.branch || '';
+            if (!byBranch[b]) byBranch[b] = { branch: b, total: 0, groups: [] };
+            byBranch[b].total += g.list.length;
+            byBranch[b].groups.push(g);
+        });
+        const branchKeys = Object.keys(byBranch).sort(function (a, b) { return String(a).localeCompare(String(b), 'ar'); });
+        const cards = branchKeys.map(function (bk) {
+            const sec = byBranch[bk];
+            return '<div class="card" style="border:1px solid rgba(212,175,55,.5);background:rgba(212,175,55,.07);margin-bottom:8px">' +
+                '<h3 style="margin:0 0 4px;color:#d4af37">' + esc(placeLabel(sec.branch) || 'بدون مقر') + '</h3>' +
+                '<div class="meta">' + sec.total + ' طالب — ' + sec.groups.length + ' ميعاد</div></div>' +
+                '<div style="margin:0 12px 16px 0">' + sec.groups.map(cardFor).join('') + '</div>';
         }).join('');
         return '<h2 class="title">المجموعات</h2>' +
             '<div class="msg msg--info">المجموعة = المقر + الأيام + الميعاد. أي طالب ليه نفس التلاتة يبقى في نفس المجموعة.</div>' +
-            (arr.length ? '<div class="meta" style="margin-bottom:8px">' + arr.length + ' مجموعة — ' + state.students.filter(function (s) { return !!s.days; }).length + ' طالب متوزعين</div>' + cards
+            (arr.length ? '<div class="meta" style="margin-bottom:8px">' + branchKeys.length + ' مقر — ' + arr.length + ' مجموعة — ' + state.students.filter(function (s) { return !!s.days; }).length + ' طالب متوزعين</div>' + cards
                 : '<div class="empty">لسه مفيش مجموعات. أول ما الطلبة تختار الأيام والميعاد هتظهر هنا.</div>') +
-            (noDays.length ? '<h3 class="sub">طلاب لسه من غير أيام (' + noDays.length + ')</h3>' +
+                        (noDays.length ? '<h3 class="sub">طلاب لسه من غير أيام (' + noDays.length + ')</h3>' +
                 '<div class="card"><div class="meta" style="margin-bottom:6px">دول مش داخلين أي مجموعة. حدّد لهم الأيام والميعاد من «تعديل» في تاب الطلبة.</div>' +
                 noDays.map(function (s) {
                     return '<div style="margin-bottom:4px">' + esc(s.name) + ' <span class="meta">— ' + esc(placeLabel(s.branch) || 'بدون مقر') + '</span></div>';
