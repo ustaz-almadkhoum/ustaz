@@ -271,7 +271,7 @@
                 if (!r.error && r.data) state.studentData = r.data;
             } catch (e) { /* مش طالب */ }
             const sd = state.studentData && state.studentData.student;
-            if (!state.studentData || (sd && !sd.grade)) {
+            if (!state.studentData || !sd || !sd.grade) {
                 try {
                     const sp = await sb.rpc('my_signup_profile');
                     if (!sp.error && sp.data) state.signupProfile = sp.data;
