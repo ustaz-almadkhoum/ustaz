@@ -1246,10 +1246,24 @@
             '</div>' +
             (state.groups.filter(function (g) { return g.branch && g.days; }).length ? '<h3 class="sub">المجموعات</h3><div class="tablewrap"><table><thead><tr>' +
                 '<th>المقر</th><th>الأيام</th><th>الميعاد</th><th>طلاب</th>' + (isOwner() ? '<th>متأخرين</th>' : '') + '</tr></thead><tbody>' +
-                state.groups.filter(function (g) { return g.branch && g.days; }).map(function (g) {
-                    return '<tr><td>' + esc(placeLabel(g.branch)) + '</td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
-                        '</td><td>' + esc(g.students) + '</td>' + (isOwner() ? '<td>' + esc(g.late_fees) + '</td>' : '') + '</tr>';
-                }).join('') + '</tbody></table></div>'
+                (function () {
+                    const gs = state.groups.filter(function (g) { return g.branch && g.days; });
+                    const byBranch = {};
+                    gs.forEach(function (g) { const b = g.branch || ''; (byBranch[b] = byBranch[b] || []).push(g); });
+                    return Object.keys(byBranch).sort(function (a, b) { return String(a).localeCompare(String(b), 'ar'); }).map(function (b) {
+                        const rows = byBranch[b].slice().sort(function (x, y) {
+                            return String(x.days).localeCompare(String(y.days), 'ar') || String(x.slot_time || '').localeCompare(String(y.slot_time || ''));
+                        });
+                        const tot = rows.reduce(function (a, g) { return a + Number(g.students || 0); }, 0);
+                        const lateSum = rows.reduce(function (a, g) { return a + Number(g.late_fees || 0); }, 0);
+                        return '<tr style="background:rgba(212,175,55,.14)"><td colspan="3"><b>' + esc(placeLabel(b)) + '</b></td>' +
+                                '<td><b>' + tot + '</b></td>' + (isOwner() ? '<td><b>' + lateSum + '</b></td>' : '') + '</tr>' +
+                            rows.map(function (g) {
+                                return '<tr><td></td><td>' + esc(g.days) + '</td><td>' + fmtTime(g.slot_time) +
+                                    '</td><td>' + esc(g.students) + '</td>' + (isOwner() ? '<td>' + esc(g.late_fees) + '</td>' : '') + '</tr>';
+                            }).join('');
+                    }).join('');
+                })() + '</tbody></table></div>'
                 : '<div class="empty">لسه مفيش مجموعات — أول ما تضيف طلاب هتظهر هنا.</div>');
     }
 
