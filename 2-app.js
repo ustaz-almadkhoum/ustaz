@@ -4,6 +4,7 @@
 
     const SUPABASE_URL = 'https://svbojpfrxwhzgmfjnftn.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
+    let recoveryMode = (function () { try { const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); return h.get('type') === 'recovery' || h.get('type') === 'invite'; } catch (e) { return false; } })();
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const TEACHER_PHOTO = '11-teacher.jpg';
@@ -42,7 +43,6 @@
 
     const ABS_TPL = 'السلام عليكم، نحيطكم علمًا بأنه تم تسجيل غياب الطالب {الاسم} عن حصة اليوم الموافق {التاريخ} مع الأستاذ محمد المدخوم، أستاذ اللغة العربية، دون إذن مسبق.\nو لذا وجب التنبيه فى حالة تكرار الغياب الحصة القادمة فلن يُسمح بالدخول مرة أخرى.\nولكم كل التقدير والاحترام.';
 
-    let recoveryMode = (function () { try { const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); return h.get('type') === 'recovery'; } catch (e) { return false; } })();
     const app = document.getElementById('app');
     const foot = document.getElementById('foot');
 
@@ -234,8 +234,10 @@
         }
         state.session = session || null;
         sb.auth.onAuthStateChange(function (_event, session) {
+            if (_event === 'PASSWORD_RECOVERY') { recoveryMode = true; }
             state.session = session || null;
-            if (!session) { state.staff = null; state.view = 'home'; render(); }
+            if (!session) { state.staff = null; state.view = 'home'; render(); return; }
+            if (recoveryMode) { render(); }
         });
         if (state.session) {
             await loadStaff();
