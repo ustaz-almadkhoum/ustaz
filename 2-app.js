@@ -771,6 +771,117 @@
 
     const STUDENT_ENABLED = true;
 
+    function renderStudentSignup() {
+        const FSCSS = '<style>' +
+            '.fsec{background:rgba(255,255,255,.04);border:1px solid rgba(212,175,55,.35);border-radius:16px;padding:14px 14px 2px;margin:0 0 14px}' +
+            '.fsec-h{font-size:15px;margin:0 0 12px;color:#d4af37;display:flex;align-items:center;gap:8px}' +
+            '.fsec-h:before{content:"";width:5px;height:16px;border-radius:3px;background:#c8102e;display:inline-block}' +
+            '.fsec .field{margin-bottom:14px}' +
+            '.fsec .field label{font-size:13.5px;margin-bottom:8px}' +
+            '.fsec .field input,.fsec .field select{height:50px;font-size:16px}' +
+        '</style>';
+        app.innerHTML = '<div class="login">' + drawFlash() +
+            '<h1>تسجيل طالب جديد</h1>' + themeRowHtml() +
+            '<p class="lead">اكتب بياناتك كلها الأول. الحساب نفسه بيتعمل في الآخر لما تدوس «إرسال البيانات».</p>' +
+            '<form id="sform-new">' + FSCSS +
+            '<div class="fsec"><div class="fsec-h">بيانات الطالب</div>' +
+                '<div class="field"><label>الاسم بالكامل</label><input type="text" name="full_name" autocomplete="name" required></div>' +
+                '<div class="field"><label>العنوان</label><input type="text" name="address" required></div>' +
+                '<div class="field"><label>موبايل الطالب</label><input type="tel" name="student_phone" dir="ltr" inputmode="tel" required></div>' +
+            '</div>' +
+            '<div class="fsec"><div class="fsec-h">بيانات ولي الأمر</div>' +
+                '<div class="field"><label>موبايل ولي الأمر</label><input type="tel" name="parent_phone" dir="ltr" inputmode="tel" required></div>' +
+            '</div>' +
+            '<div class="fsec"><div class="fsec-h">الصف</div>' +
+                '<div class="field"><label>الصف</label><select name="grade" required><option value="">— اختار —</option>' + GRADES.map(function (g) {
+                    return '<option value="' + esc(g) + '">' + esc(gradeLabel(g)) + '</option>';
+                }).join('') + '</select></div>' +
+                '<div class="field" id="n-fld-masar" style="display:none"><label>المسار (خاص بطلاب البكالوريا)</label><select name="masar"><option value="">— اختار —</option>' + MASAR_OPTIONS.map(function (m) {
+                    return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+                }).join('') + '</select></div>' +
+                '<div class="field" id="n-fld-sheba" style="display:none"><label>الشعبة (خاص بطلاب الثانوية العامة)</label><select name="sheba"><option value="">— اختار —</option>' + SHEBA_OPTIONS.map(function (m) {
+                    return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+                }).join('') + '</select></div>' +
+                '<div class="field"><label>الأيام</label><select name="days" required><option value="">— اختار —</option>' + DAY_GROUPS.map(function (d) {
+                    return '<option value="' + esc(d) + '">' + esc(d) + '</option>';
+                }).join('') + '</select></div>' +
+                '<div class="field"><label>الميعاد</label><input type="time" name="slot_time" required></div>' +
+                '<div class="field"><label>المقر</label><select name="branch" required><option value="">— اختار —</option>' + BRANCHES.map(function (b) {
+                    return '<option value="' + esc(b) + '">' + esc(placeLabel(b)) + '</option>';
+                }).join('') + '</select></div>' +
+            '</div>' +
+            '<div class="fsec"><div class="fsec-h">المصروفات</div>' +
+                '<div class="field"><label>المصروفات (جنيه)</label><input type="number" name="fees_amount" inputmode="numeric" min="0" max="100000" step="1" dir="ltr" placeholder="300" required></div>' +
+            '</div>' +
+            '<div class="fsec"><div class="fsec-h">بيانات الدخول</div>' +
+                '<div class="field"><label>الإيميل</label><input type="email" name="email" autocomplete="username" dir="ltr" required></div>' +
+                '<div class="field"><label>الباسورد</label><input type="password" name="password" autocomplete="new-password" dir="ltr" minlength="6" required></div>' +
+                '<div class="meta" style="margin:-6px 0 12px">هتدخل بالمنصة بعد كده بالإيميل والباسورد دول.</div>' +
+            '</div>' +
+            '<button class="btn btn--full" type="submit" id="sform-new-go">إرسال البيانات وإنشاء الحساب</button></form>' +
+            '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="login-mode" data-mode="login">عندي حساب بالفعل — دخول</button></div>' +
+            '</div>';
+        bind();
+        const form = document.getElementById('sform-new');
+        const go = document.getElementById('sform-new-go');
+        const gradeSel = form.querySelector('[name=grade]');
+        const syncTrack = function () {
+            const g = String(gradeSel.value || '');
+            const than = isThanawi(g);
+            document.getElementById('n-fld-masar').style.display = (g && !than) ? '' : 'none';
+            document.getElementById('n-fld-sheba').style.display = (g && than) ? '' : 'none';
+        };
+        gradeSel.addEventListener('change', syncTrack);
+        syncTrack();
+        form.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const fd = new FormData(form);
+            const email = String(fd.get('email') || '').trim().toLowerCase();
+            const pass = String(fd.get('password') || '');
+            const fullName = String(fd.get('full_name') || '').trim();
+            const sPhone = String(fd.get('student_phone') || '').trim();
+            const gSel = String(fd.get('grade') || '');
+            const thanSel = isThanawi(gSel);
+            go.disabled = true; go.textContent = 'بيتسجل…';
+            try {
+                const up = await sb.auth.signUp({
+                    email: email, password: pass,
+                    options: { data: { full_name: fullName, phone: sPhone, kind: 'student' } }
+                });
+                if (up.error) throw up.error;
+                if (!up.data || !up.data.session) {
+                    const li = await sb.auth.signInWithPassword({ email: email, password: pass });
+                    if (li.error) {
+                        flash('ok', 'تم إنشاء حسابك. افتح رسالة التأكيد اللي في إيميلك، وبعدها ادخل واكتب بياناتك.');
+                        state.loginMode = 'login';
+                        renderLogin('login');
+                        return;
+                    }
+                }
+                const r = await sb.rpc('student_submit_profile', {
+                    p_address: String(fd.get('address') || '').trim(),
+                    p_student_phone: sPhone,
+                    p_parent_phone: String(fd.get('parent_phone') || '').trim(),
+                    p_grade: gSel,
+                    p_track: thanSel ? String(fd.get('sheba') || '').trim() : '',
+                    p_college: thanSel ? '' : String(fd.get('masar') || '').trim(),
+                    p_branch: String(fd.get('branch') || '') || null,
+                    p_days: String(fd.get('days') || ''),
+                    p_slot_time: String(fd.get('slot_time') || '') || null,
+                    p_fees_amount: Number(fd.get('fees_amount'))
+                });
+                if (r.error) throw r.error;
+                flash('ok', 'تم تسجيلك يا ' + fullName + '. الأستاذ محمد هيبعتلك الكارت، وامسح الـQR اللي عليه عشان يتفعل حسابك.');
+                state.loginMode = 'login';
+                await loadStaff();
+                render();
+            } catch (error) {
+                flash('err', errText(error));
+                go.disabled = false; go.textContent = 'إرسال البيانات وإنشاء الحساب';
+            }
+        });
+    }
+
     function renderLogin(mode) {
         if (mode === 'login' || mode === 'signup') state.loginMode = mode;
         if (mode === 'staff' || mode === 'student') { state.loginRole = mode; state.loginMode = 'login'; }
@@ -782,6 +893,7 @@
             '<button class="rolebtn' + (role === 'student' ? ' is-on' : '') + '" data-act="pick-role" data-role="student" type="button">تسجيل دخول طالب</button>' +
             '<button class="rolebtn' + (role === 'staff' ? ' is-on' : '') + '" data-act="pick-role" data-role="staff" type="button">تسجيل دخول مشرف</button>' +
             '</div>';
+        if (role === 'student' && isSignup) { renderStudentSignup(); return; }
         let body = '';
         if (role) {
             const who = role === 'student' ? 'الطالب' : 'المشرف';
