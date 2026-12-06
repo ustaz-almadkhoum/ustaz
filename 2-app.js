@@ -53,6 +53,8 @@
         students: [],
         groups: [],
         messages: [],
+        bulkSel: {},
+        waQueue: null,
         staffList: [],
         attendance: [],
         grades: [],
@@ -1653,6 +1655,193 @@
         } catch (e) { return ''; }
     }
 
+    /* ---------------- واتساب جماعي (مجاني: wa.me) ---------------- */
+
+    const WA_TPL_DEFAULT = 'السلام عليكم، معك الأستاذ محمد المدخوم — أستاذ اللغة العربية.\n[اسم الطالب] — [المجموعة].';
+
+    function waTokensHelp() {
+        return '<div class="meta">تقدر تحط في النص: [اسم الطالب] · [المجموعة] · [المقر] · [الصف] · [المبلغ] — وبيتعوّض لكل طالب لوحده.</div>';
+    }
+
+    function waAmountText(s) {
+        const v = (s && s.fees_show_amount != null) ? s.fees_show_amount : (s ? s.fees_amount : null);
+        if (v == null || v === '') return '';
+        return money(v);
+    }
+
+    function waResolve(tpl, s, groupLabel) {
+        const map = {
+            'اسم الطالب': String((s && s.name) || ''),
+            'المجموعة': groupLabel || [String((s && s.days) || ''), fmtTime(s && s.slot_time)].filter(Boolean).join(' — '),
+            'المقر': placeLabel(s && s.branch),
+            'الصف': gradeLabel(s && s.grade),
+            'المبلغ': waAmountText(s)
+        };
+        return String(tpl || '').replace(/\[([^\]]+)\]/g, function (m, k) {
+            const key = String(k).trim();
+            return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : m;
+        });
+    }
+
+    function waPhoneFor(s, mode) {
+        if (!s) return '';
+        const raw = mode === 'parent' ? s.parent_phone : (s.student_phone || s.parent_phone);
+        return waPhone(raw || '');
+    }
+
+    function waSelectedIds() {
+        const sel = state.bulkSel || {};
+        return Object.keys(sel).filter(function (k) { return sel[k]; });
+    }
+
+    function waBulkBar() {
+        if (!can('message')) return '';
+        const n = waSelectedIds().length;
+        return '<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+            '<div><b>واتساب للمحددين</b><div class="meta">علّم على الطلاب من الخانات جنب الأسماء، وبعدين اضغط الزرار. الرسالة بتفتح جاهزة في واتساب وإنت اللي تدوس إرسال.</div></div>' +
+            '<div class="row" style="gap:8px;align-items:center">' +
+            '<span class="pill ' + (n ? 'pill--ok' : 'pill--off') + '" data-bulk-count>محدد: ' + n + '</span>' +
+            '<button class="btn btn--sm" type="button" data-act="wa-selected"' + (n ? '' : ' disabled') + '>واتساب للمحددين</button>' +
+            '<button class="btn btn--ghost btn--sm" type="button" data-act="wa-clear"' + (n ? '' : ' disabled') + '>إلغاء التحديد</button>' +
+            '</div></div></div>';
+    }
+
+    function waBulkRefresh() {
+        const n = waSelectedIds().length;
+        const cnt = document.querySelector('[data-bulk-count]');
+        if (cnt) { cnt.textContent = 'محدد: ' + n; cnt.className = 'pill ' + (n ? 'pill--ok' : 'pill--off'); }
+        const go = document.querySelector('[data-act="wa-selected"]');
+        if (go) go.disabled = !n;
+        const cl = document.querySelector('[data-act="wa-clear"]');
+        if (cl) cl.disabled = !n;
+    }
+
+    function waGroupStudents(gkey) {
+        const src = (state.allStudents && state.allStudents.length ? state.allStudents : state.students) || [];
+        return src.filter(function (s) { return [s.branch || '', s.days || '', s.slot_time || ''].join('|') === gkey; });
+    }
+
+    function waComposeHtml() {
+        const q = state.waQueue;
+        const first = findStudent(q.ids[0]) || {};
+        const prev = waResolve(q.tpl, first, q.groupLabel);
+        return '<div class="modal" style="max-height:88vh;overflow:auto"><h3>واتساب — ' + esc(q.label) + '</h3>' +
+            '<div class="meta">' + q.ids.length + ' طالب. مفيش إرسال تلقائي: الرسالة بتفتح جاهزة في واتساب وإنت اللي تدوس إرسال.</div>' +
+            '<div class="field" style="margin-top:10px"><label>نص الرسالة</label><textarea id="wa-body" rows="6">' + esc(q.tpl) + '</textarea>' + waTokensHelp() + '</div>' +
+            '<div class="field"><label>الرقم</label><select id="wa-phone">' +
+                '<option value="student"' + (q.phone === 'student' ? ' selected' : '') + '>موبايل الطالب (ولو مش موجود: ولي الأمر)</option>' +
+                '<option value="parent"' + (q.phone === 'parent' ? ' selected' : '') + '>موبايل ولي الأمر</option>' +
+            '</select></div>' +
+            '<div class="msg msg--info"><b>معاينة لأول طالب:</b><div id="wa-prev" style="white-space:pre-wrap;margin-top:6px">' + esc(prev) + '</div></div>' +
+            '<div class="actions"><button class="btn" type="button" id="wa-start">ابدأ الطابور</button><button class="btn btn--ghost" type="button" data-close="1">إلغاء</button></div></div>';
+    }
+
+    function waQueueHtml() {
+        const q = state.waQueue;
+        const rows = q.ids.map(function (id) {
+            const s = findStudent(id) || {};
+            const num = waPhoneFor(s, q.phone);
+            const opened = !!q.opened[id];
+            return '<div class="row" style="justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08);flex-wrap:wrap">' +
+                '<div style="flex:1;min-width:140px"><b>' + esc(s.name || '') + '</b><div class="meta" dir="ltr">' + (num ? '+' + esc(num) : 'مفيش رقم') + '</div></div>' +
+                (num
+                    ? '<button class="btn btn--sm" type="button" data-wa-open="' + esc(id) + '">' + (opened ? 'افتح تاني' : 'افتح واتساب') + '</button>' +
+                      '<label class="meta" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" data-wa-done="' + esc(id) + '"' + ((q.done || {})[id] ? ' checked' : '') + '> اتبعت</label>'
+                    : '<span class="pill pill--late">مفيش رقم</span>') +
+                '</div>';
+        }).join('');
+        const openedN = Object.keys(q.opened || {}).length;
+        const doneN = Object.keys(q.done || {}).filter(function (k) { return q.done[k]; }).length;
+        return '<div class="modal" style="max-height:88vh;overflow:auto"><h3>طابور واتساب — ' + esc(q.label) + '</h3>' +
+            '<div class="meta">اتفتح للإرسال: ' + openedN + ' من ' + q.ids.length + ' · اتعلّم «اتبعت»: ' + doneN + '</div>' +
+            '<div class="msg msg--info" style="margin:8px 0">دوس «افتح واتساب» لكل طالب، الرسالة تفتح جاهزة، وبعد ما تبعت علّم «اتبعت». بيتسجل في «الرسائل» إنها اتفتحت للإرسال.</div>' +
+            rows +
+            '<div class="actions"><button class="btn btn--ghost" type="button" id="wa-close">قفل</button></div></div>';
+    }
+
+    function waModalShow(html) {
+        let back = document.getElementById('waback');
+        if (!back) {
+            back = document.createElement('div');
+            back.id = 'waback';
+            back.className = 'modal-back';
+            document.body.appendChild(back);
+        }
+        back.innerHTML = html;
+        return back;
+    }
+
+    function waModalClose() {
+        const back = document.getElementById('waback');
+        if (back) back.remove();
+    }
+
+    function bindWaModal() {
+        const back = document.getElementById('waback');
+        if (!back) return;
+        const body = back.querySelector('#wa-body');
+        if (body) {
+            body.addEventListener('input', function () {
+                state.waQueue.tpl = body.value;
+                const pv = back.querySelector('#wa-prev');
+                if (pv) pv.textContent = waResolve(body.value, findStudent(state.waQueue.ids[0]) || {}, state.waQueue.groupLabel);
+            });
+        }
+        const ph = back.querySelector('#wa-phone');
+        if (ph) ph.addEventListener('change', function () { state.waQueue.phone = ph.value; });
+        const start = back.querySelector('#wa-start');
+        if (start) start.addEventListener('click', function () {
+            state.waQueue.tpl = String((back.querySelector('#wa-body') || {}).value || state.waQueue.tpl);
+            back.innerHTML = waQueueHtml();
+            bindWaModal();
+        });
+        const close = back.querySelector('#wa-close');
+        if (close) close.addEventListener('click', function () { waModalClose(); render(); });
+        back.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', waModalClose); });
+        back.querySelectorAll('[data-wa-open]').forEach(function (b) {
+            b.addEventListener('click', function () { waOpenOne(b.getAttribute('data-wa-open')); });
+        });
+        back.querySelectorAll('[data-wa-done]').forEach(function (box) {
+            box.addEventListener('change', function () {
+                const id = box.getAttribute('data-wa-done');
+                state.waQueue.done = state.waQueue.done || {};
+                if (box.checked) state.waQueue.done[id] = 1; else delete state.waQueue.done[id];
+                back.innerHTML = waQueueHtml();
+                bindWaModal();
+            });
+        });
+    }
+
+    function openWaCompose(ids, label, kind, groupLabel) {
+        if (!ids || !ids.length) { flash('err', 'مفيش طلاب متحددين.'); render(); return; }
+        state.waQueue = { ids: ids.slice(), label: label, kind: kind, groupLabel: groupLabel || '', tpl: WA_TPL_DEFAULT, phone: 'student', opened: {}, done: {} };
+        waModalShow(waComposeHtml());
+        bindWaModal();
+    }
+
+    async function waOpenOne(id) {
+        const q = state.waQueue;
+        const s = findStudent(id);
+        if (!q || !s) return;
+        const num = waPhoneFor(s, q.phone);
+        if (!num) { flash('err', 'مفيش رقم موبايل للطالب ده.'); return; }
+        const body = waResolve(q.tpl, s, q.groupLabel);
+        window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(body), '_blank', 'noopener');
+        q.opened = q.opened || {};
+        q.opened[id] = 1;
+        waModalShow(waQueueHtml());
+        bindWaModal();
+        try {
+            const payload = { student_id: s.id, kind: q.kind, body: body, sent_by: state.session.user.id };
+            const ins = await sb.from('message_log').insert(payload).select('id').single();
+            if (ins.error) {
+                await sb.from('message_log').insert(payload);
+            } else if (ins.data && ins.data.id) {
+                await sb.rpc('mark_message_opened', { p_id: ins.data.id });
+            }
+        } catch (e) { }
+    }
+
     function viewStudents() {
         const list = allStudentsForList().slice().sort(function (a, b) {
             const ai = isDataComplete(a) ? 1 : 0, bi = isDataComplete(b) ? 1 : 0;
@@ -1662,10 +1851,11 @@
         return '<h2 class="title">الطلاب</h2>' +
             (state.activeOnly ? '<div class="msg msg--info">بتشوف الطلاب المسجلين المفعّلين بس. <button class="linkbtn" data-act="show-all">عرض كل الطلاب</button></div>' : '') +
             filterBar() +
+            waBulkBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>#</th><th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th>' + (canFees() ? '<th>المبلغ</th><th>حالة الدفع</th>' : '') + '<th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
+                '<th><input type="checkbox" data-bulk-all="1" title="تحديد الكل"></th><th>#</th><th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th>' + (canFees() ? '<th>المبلغ</th><th>حالة الدفع</th>' : '') + '<th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s, idx) {
-                    return '<tr' + (s.fees_status === 'مدفوع' ? ' class="row-paid" style="background:rgba(34,160,90,.18)"' : '') + '><td>' + (idx + 1) + '</td><td><b>' + esc(s.name) + '</b>' + (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
+                    return '<tr' + (s.fees_status === 'مدفوع' ? ' class="row-paid" style="background:rgba(34,160,90,.18)"' : '') + '><td><input type="checkbox" data-bulk="' + esc(s.id) + '"' + ((state.bulkSel || {})[s.id] ? ' checked' : '') + '></td><td>' + (idx + 1) + '</td><td><b>' + esc(s.name) + '</b>' + (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         (canFees() ? '<td dir="ltr">' + (s.fees_show_amount != null ? money(s.fees_show_amount) : '—') + '</td>' +
@@ -1853,6 +2043,7 @@
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
                 '<div class="meta" style="margin-top:8px;color:#d4af37">' + (open ? 'اضغط للإخفاء ▲' : 'اضغط لعرض الطلاب (' + g.list.length + ') ▼') + '</div>' +
                 (open ? '<div style="margin-top:8px">' + names + '</div>' : '') +
+                (can('message') ? '<div style="margin-top:10px"><button class="btn btn--ghost btn--sm" type="button" data-group-wa="' + esc(gkey) + '">واتساب للمجموعة (' + g.list.length + ')</button></div>' : '') +
                 (isOwner() ? '<div style="margin-top:10px"><button class="btn btn--danger btn--sm" type="button" data-group-del="' + esc(gkey) + '" data-group-n="' + g.list.length + '">حذف المجموعة</button></div>' : '') + '</div>';
         };
         const byBranch = {};
@@ -2138,6 +2329,48 @@
     /* ---------------- events ---------------- */
 
     function bind() {
+        app.querySelectorAll('[data-bulk]').forEach(function (box) {
+            box.addEventListener('change', function () {
+                const id = box.getAttribute('data-bulk');
+                state.bulkSel = state.bulkSel || {};
+                if (box.checked) state.bulkSel[id] = 1; else delete state.bulkSel[id];
+                waBulkRefresh();
+            });
+        });
+        const bulkAll = app.querySelector('[data-bulk-all]');
+        if (bulkAll) bulkAll.addEventListener('change', function () {
+            state.bulkSel = state.bulkSel || {};
+            app.querySelectorAll('[data-bulk]').forEach(function (box) {
+                const id = box.getAttribute('data-bulk');
+                box.checked = bulkAll.checked;
+                if (bulkAll.checked) state.bulkSel[id] = 1; else delete state.bulkSel[id];
+            });
+            waBulkRefresh();
+        });
+        const waSel = app.querySelector('[data-act="wa-selected"]');
+        if (waSel) waSel.addEventListener('click', function () {
+            const ids = waSelectedIds();
+            if (!ids.length) { flash('err', 'علّم على طالب واحد على الأقل الأول.'); render(); return; }
+            openWaCompose(ids, 'المحددين (' + ids.length + ')', 'واتساب — محددين', '');
+        });
+        const waClr = app.querySelector('[data-act="wa-clear"]');
+        if (waClr) waClr.addEventListener('click', function () {
+            state.bulkSel = {};
+            app.querySelectorAll('[data-bulk]').forEach(function (box) { box.checked = false; });
+            const all = app.querySelector('[data-bulk-all]');
+            if (all) all.checked = false;
+            waBulkRefresh();
+        });
+        app.querySelectorAll('[data-group-wa]').forEach(function (btn) {
+            btn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                const gkey = btn.getAttribute('data-group-wa');
+                const parts = String(gkey).split('|');
+                const list = waGroupStudents(gkey);
+                const glabel = [parts[1] || '', fmtTime(parts[2])].filter(Boolean).join(' — ');
+                openWaCompose(list.map(function (s) { return s.id; }), placeLabel(parts[0]) + ' — ' + glabel, 'واتساب — مجموعة', glabel);
+            });
+        });
         app.querySelectorAll('[data-nav]').forEach(function (btn) {
             btn.addEventListener('click', function () { state.view = btn.getAttribute('data-nav'); renderShell(); });
         });
