@@ -463,6 +463,22 @@
                 if (f) { s.fees_amount = f.fees_amount; s.fees_status = f.fees_status; s.fees_paid_on = f.fees_paid_on; }
             });
         }
+        if (state.staff && state.staff.active) {
+            try {
+                const ra = await sb.rpc('staff_student_amounts');
+                if (!ra.error && ra.data) {
+                    const amt = {};
+                    ra.data.forEach(function (r) { amt[r.student_id] = r; });
+                    allRows.forEach(function (s) {
+                        const r = amt[s.id];
+                        if (r) {
+                            s.fees_show_amount = (r.amount == null ? null : Number(r.amount));
+                            if (r.status) s.fees_status = r.status;
+                        }
+                    });
+                }
+            } catch (e) { }
+        }
         state.students = list;
     }
 
@@ -1351,11 +1367,13 @@
             (state.activeOnly ? '<div class="msg msg--info">بتشوف الطلاب المسجلين المفعّلين بس. <button class="linkbtn" data-act="show-all">عرض كل الطلاب</button></div>' : '') +
             filterBar() +
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
-                '<th>#</th><th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
+                '<th>#</th><th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>المبلغ</th><th>حالة الدفع</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s, idx) {
                     return '<tr><td>' + (idx + 1) + '</td><td><b>' + esc(s.name) + '</b>' + (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
+                        '<td dir="ltr">' + (s.fees_show_amount != null ? money(s.fees_show_amount) : '—') + '</td>' +
+                        '<td><button class="btn btn--ghost btn--sm" type="button" data-pay="' + esc(s.id) + '"><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + (s.fees_status === 'مدفوع' ? 'مدفوع ✓' : 'لم يدفع') + '</span></button></td>' +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
                         '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button> <button class="btn btn--ghost btn--sm" data-move="' + esc(s.id) + '">نقل</button>' : '') +
                         (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') + '</td></tr>';
@@ -1919,6 +1937,21 @@
             btn.addEventListener('click', function () {
                 const s = findStudent(btn.getAttribute('data-move'));
                 if (s) openMoveModal(s);
+            });
+        });
+        app.querySelectorAll('[data-pay]').forEach(function (btn) {
+            btn.addEventListener('click', async function (ev) {
+                ev.stopPropagation();
+                ev.preventDefault();
+                const id = btn.getAttribute('data-pay');
+                const s = (state.allStudents && state.allStudents.length ? state.allStudents : state.students || []).find(function (x) { return x.id === id; });
+                const next = (s && s.fees_status === 'مدفوع') ? 'متأخر' : 'مدفوع';
+                btn.disabled = true;
+                const r = await sb.rpc('staff_set_payment', { p_student_id: id, p_status: next });
+                if (r.error) { btn.disabled = false; alert(errText(r.error)); return; }
+                if (s) s.fees_status = next;
+                flash('ok', next === 'مدفوع' ? 'اتعلم «مدفوع».' : 'اتعلم «لم يدفع».');
+                loadView();
             });
         });
         app.querySelectorAll('[data-del]').forEach(function (btn) {
