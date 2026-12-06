@@ -1481,9 +1481,14 @@
         try {
             if (!state.staff || !state.staff.active) return '';
             if (!canFees()) return '';
-            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return '';
-            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') return '';
-            return '<div class="card" style="margin-bottom:12px"><b>فعّل الإشعارات</b><div class="meta">عشان يوصلك صوت وتنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div><button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">فعّل الإشعارات</button></div>';
+            const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
+            if (supported && Notification.permission === 'granted') {
+                return '<div class="card" style="margin-bottom:12px"><b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div></div>';
+            }
+            if (!supported) {
+                return '<div class="card" style="margin-bottom:12px"><b>الإشعارات</b><div class="meta">المتصفح اللي فاتح بيه المنصة مش بيدعم الإشعارات. انسخ اللينك <span dir="ltr">mohamed-almadkhoum.com</span> وافتحه من كروم على الأندرويد، وبعدها هتلاقي هنا زرار «فعّل الإشعارات».</div></div>';
+            }
+            return '<div class="card" style="margin-bottom:12px"><b>فعّل الإشعارات</b><div class="meta">عشان يوصلك تنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div><button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">فعّل الإشعارات</button></div>';
         } catch (e) { return ''; }
     }
 
