@@ -392,7 +392,7 @@
 
     /* ---------------- data ---------------- */
 
-    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at';
+    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at, fees_actual';
 
     async function loadFees() {
         const res = await sb.rpc('owner_student_fees');
@@ -410,6 +410,7 @@
     }
 
     function rateFor(s) {
+        if (s.fees_actual != null && String(s.fees_actual) !== '') return Number(s.fees_actual);
         const k = [s.branch || '', s.grade || ''].join('|');
         return state.feeRates && state.feeRates[k] != null ? Number(state.feeRates[k]) : null;
     }
