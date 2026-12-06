@@ -1461,34 +1461,69 @@
         return out;
     }
 
+    function pushDeniedHelp() {
+        return '<div class="meta">الإشعارات مرفوضة للموقع ده في المتصفح. عشان تسمح: في كروم دوس على علامة القفل (أو التلات نقط) جنب اللينك ← الإشعارات ← السماح، وبعدها دوس «جرّب تاني».</div>';
+    }
+
+    function pushCardInner() {
+        const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
+        if (supported && Notification.permission === 'granted') {
+            return '<b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>';
+        }
+        if (!supported) {
+            return '<b>الإشعارات</b><div class="meta">المتصفح اللي فاتح بيه المنصة مش بيدعم الإشعارات. انسخ اللينك <span dir="ltr">mohamed-almadkhoum.com</span> وافتحه من كروم على الأندرويد، وبعدها هتلاقي هنا زرار «فعّل الإشعارات».</div>';
+        }
+        if (Notification.permission === 'denied') {
+            return '<b>الإشعارات مقفولة</b>' + pushDeniedHelp() +
+                '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>';
+        }
+        return '<b>فعّل الإشعارات</b><div class="meta">عشان يوصلك تنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>' +
+            '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">فعّل الإشعارات</button>';
+    }
+
+    function pushCardSet(html) {
+        const box = document.getElementById('pushcard');
+        if (!box) return;
+        box.innerHTML = html;
+        const btn = box.querySelector('[data-act="enable-push"]');
+        if (btn) btn.addEventListener('click', enablePush);
+    }
+
     async function enablePush() {
         try {
-            if (!('serviceWorker' in navigator) || !('PushManager' in window)) { flash('err', 'المتصفح ده مش بيدعم الإشعارات.'); render(); return; }
-            const perm = await Notification.requestPermission();
-            if (perm !== 'granted') { flash('err', 'لازم تسمح بالإشعارات من المتصفح.'); render(); return; }
+            const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
+            if (!supported) { pushCardSet(pushCardInner()); return; }
+            if (Notification.permission === 'denied') {
+                pushCardSet('<b>الإشعارات مقفولة</b>' + pushDeniedHelp() +
+                    '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>');
+                return;
+            }
+            pushCardSet('<b>بنجهّز الإشعارات…</b>');
+            let perm = Notification.permission;
+            if (perm !== 'granted') perm = await Notification.requestPermission();
+            if (perm !== 'granted') {
+                pushCardSet('<b>الإشعارات مقفولة</b>' + pushDeniedHelp() +
+                    '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>');
+                return;
+            }
             const reg = await navigator.serviceWorker.register('/sw.js');
             await navigator.serviceWorker.ready;
             const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array('BAdz3hHC4ajdEg0HUlT9V5xawcEDchpzCGr2QfZh4EW06MdT5MoRKWFP9vm7ritzR1zlVzGBHyup2Wg0QwMOTO0') });
             const j = sub.toJSON();
             const r = await sb.rpc('staff_save_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: String(navigator.userAgent).slice(0, 180) });
             if (r.error) throw r.error;
-            flash('ok', 'اتفعّلت الإشعارات على الجهاز ده.');
-        } catch (e) { flash('err', errText(e)); }
-        render();
+            pushCardSet('<b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>');
+        } catch (e) {
+            pushCardSet('<b>الإشعارات لسه مش مفعّلة</b><div class="meta">' + esc(errText(e)) + '</div>' +
+                '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>');
+        }
     }
 
     function pushCard() {
         try {
             if (!state.staff || !state.staff.active) return '';
             if (!canFees()) return '';
-            const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
-            if (supported && Notification.permission === 'granted') {
-                return '<div class="card" style="margin-bottom:12px"><b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div></div>';
-            }
-            if (!supported) {
-                return '<div class="card" style="margin-bottom:12px"><b>الإشعارات</b><div class="meta">المتصفح اللي فاتح بيه المنصة مش بيدعم الإشعارات. انسخ اللينك <span dir="ltr">mohamed-almadkhoum.com</span> وافتحه من كروم على الأندرويد، وبعدها هتلاقي هنا زرار «فعّل الإشعارات».</div></div>';
-            }
-            return '<div class="card" style="margin-bottom:12px"><b>فعّل الإشعارات</b><div class="meta">عشان يوصلك تنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div><button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">فعّل الإشعارات</button></div>';
+            return '<div class="card" id="pushcard" style="margin-bottom:12px">' + pushCardInner() + '</div>';
         } catch (e) { return ''; }
     }
 
