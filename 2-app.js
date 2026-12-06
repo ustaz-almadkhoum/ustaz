@@ -64,6 +64,8 @@
         feeGrade: '',
         feeRates: {},
         focusGroup: '',
+        lastSummary: null,
+        summaryDone: false,
         busy: false,
         flash: null,
     };
@@ -448,6 +450,56 @@
         return true;
     }
 
+    function beepNewStudent() {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            const ctx = new AC();
+            const now = ctx.currentTime;
+            [880, 1180].forEach(function (f, i) {
+                const o = ctx.createOscillator();
+                const g = ctx.createGain();
+                o.type = 'sine';
+                o.frequency.value = f;
+                g.gain.setValueAtTime(0.0001, now + i * 0.22);
+                g.gain.exponentialRampToValueAtTime(0.25, now + i * 0.22 + 0.03);
+                g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.22 + 0.2);
+                o.connect(g);
+                g.connect(ctx.destination);
+                o.start(now + i * 0.22);
+                o.stop(now + i * 0.22 + 0.22);
+            });
+            setTimeout(function () { try { ctx.close(); } catch (e) { } }, 1500);
+        } catch (e) { }
+    }
+
+    function summarySinceLastVisit() {
+        const uid = (state.session && state.session.user && state.session.user.id) || '';
+        if (!uid) return null;
+        const key = 'ustaz_last_seen_' + uid;
+        let prev = 0;
+        try { prev = Number(localStorage.getItem(key) || 0); } catch (e) { prev = 0; }
+        const nowTs = Date.now();
+        if (!prev) { try { localStorage.setItem(key, String(nowTs)); } catch (e) { } return null; }
+        const rows = state.allStudents || [];
+        const prevISO = new Date(prev).toISOString().slice(0, 10);
+        const fresh = rows.filter(function (s) { return s.created_at && new Date(s.created_at).getTime() > prev; });
+        const paid = rows.filter(function (s) { return s.fees_paid_on && String(s.fees_paid_on).slice(0, 10) >= prevISO; });
+        try { localStorage.setItem(key, String(nowTs)); } catch (e) { }
+        if (!fresh.length && !paid.length) return null;
+        return { n: fresh.length, names: fresh.slice(0, 5).map(function (s) { return s.name; }), paid: paid.length };
+    }
+
+    function summaryCard() {
+        const s = state.lastSummary;
+        if (!s) return '';
+        const parts = [];
+        if (s.n) parts.push(s.n + ' طالب جديد' + (s.names.length ? ' (' + s.names.join('، ') + ')' : ''));
+        if (s.paid) parts.push(s.paid + ' حالة دفع اتغيرت');
+        if (!parts.length) return '';
+        return '<div class="msg msg--info" style="margin-bottom:12px">من آخر زيارة: ' + esc(parts.join(' · ')) + '</div>';
+    }
+
     async function fetchStudents() {
         const { data, error } = await sb.from('students').select(STUDENT_COLS).order('created_at', { ascending: false });
         if (error) throw error;
@@ -478,6 +530,11 @@
                     });
                 }
             } catch (e) { }
+        }
+        if (!state.summaryDone && state.staff && state.staff.active) {
+            state.summaryDone = true;
+            state.lastSummary = summarySinceLastVisit();
+            if (state.lastSummary && state.lastSummary.n) beepNewStudent();
         }
         state.students = list;
     }
@@ -954,7 +1011,8 @@
                     .map(function (k) { return esc(String(g[k])); }).join(' · ');
                 return '<div class="card"><b>' + esc(g.kind || '') + '</b> ' + esc(g.label || '') + '<div class="meta">' + extra + '</div></div>';
             }).join('') : '<div class="empty">لسه مفيش درجات متسجلة.</div>') +
-            '<button class="btn btn--ghost btn--full" data-act="logout" style="margin-top:14px">خروج</button></div>';
+            '<a class="btn btn--full" href="https://wa.me/201201350001?text=' + encodeURIComponent('السلام عليكم أستاذ محمد، أنا ' + (st.name || '')) + '" target="_blank" rel="noopener" style="margin-top:14px;display:block;text-align:center;text-decoration:none">تواصل مع الأستاذ محمد على واتساب</a>' +
+            '<button class="btn btn--ghost btn--full" data-act="logout" style="margin-top:10px">خروج</button></div>';
         bind();
     }
 
@@ -1279,7 +1337,7 @@
             const r = rateFor(s);
             return sum + (r != null ? Number(r) : Number(s.fees_amount || 0));
         }, 0);
-        return '<h2 class="title">الرئيسية</h2>' + pendingBox(pending) +
+        return '<h2 class="title">الرئيسية</h2>' + summaryCard() + pendingBox(pending) +
             '<div class="stats">' +
                 '<div class="stat" data-goto="students-active" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + total + '</div><div class="l">طالب مسجل</div><div class="meta">اضغط لعرض الطلاب</div></div>' +
                 (isOwner() ? '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div><div class="meta">اضغط للحسابات</div></div>' +
