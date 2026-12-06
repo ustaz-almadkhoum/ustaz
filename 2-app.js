@@ -453,11 +453,8 @@
         return true;
     }
 
-    function beepNewStudent() {
+    function summaryTones(ctx) {
         try {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return;
-            const ctx = new AC();
             const now = ctx.currentTime;
             [880, 1180].forEach(function (f, i) {
                 const o = ctx.createOscillator();
@@ -472,35 +469,118 @@
                 o.start(now + i * 0.22);
                 o.stop(now + i * 0.22 + 0.22);
             });
-            setTimeout(function () { try { ctx.close(); } catch (e) { } }, 1500);
+        } catch (e) { }
+    }
+
+    function beepNewStudent() {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            const ctx = new AC();
+            let done = false;
+            const closeIt = function () { setTimeout(function () { try { ctx.close(); } catch (e) { } }, 1800); };
+            const play = function () { if (done) return; done = true; summaryTones(ctx); closeIt(); };
+            if (ctx.state === 'running') { play(); return; }
+            try { ctx.resume(); } catch (e) { }
+            setTimeout(function () {
+                if (done) return;
+                if (ctx.state === 'running') { play(); return; }
+                const cleanup = function () {
+                    document.removeEventListener('pointerdown', unlock, true);
+                    document.removeEventListener('touchstart', unlock, true);
+                    document.removeEventListener('keydown', unlock, true);
+                    clearTimeout(tid);
+                };
+                const unlock = function () {
+                    cleanup();
+                    try { ctx.resume().then(function () { play(); }).catch(function () { }); } catch (e) { play(); }
+                };
+                const tid = setTimeout(function () { cleanup(); try { ctx.close(); } catch (e) { } }, 60000);
+                document.addEventListener('pointerdown', unlock, true);
+                document.addEventListener('touchstart', unlock, true);
+                document.addEventListener('keydown', unlock, true);
+            }, 350);
+        } catch (e) { }
+    }
+
+    function summaryKey(suffix) {
+        const uid = (state.session && state.session.user && state.session.user.id) || '';
+        return uid ? 'ustaz_' + suffix + '_' + uid : '';
+    }
+
+    function summaryLoadPending() {
+        const k = summaryKey('pending_summary');
+        if (!k) return null;
+        try {
+            const raw = localStorage.getItem(k);
+            if (!raw) return null;
+            const p = JSON.parse(raw);
+            if (!p) return null;
+            p.st = p.st || []; p.pd = p.pd || [];
+            if (!p.st.length && !p.pd.length) return null;
+            return p;
+        } catch (e) { return null; }
+    }
+
+    function summarySavePending(p) {
+        const k = summaryKey('pending_summary');
+        if (!k) return;
+        try {
+            if (p) localStorage.setItem(k, JSON.stringify(p));
+            else localStorage.removeItem(k);
         } catch (e) { }
     }
 
     function summarySinceLastVisit() {
-        const uid = (state.session && state.session.user && state.session.user.id) || '';
-        if (!uid) return null;
-        const key = 'ustaz_last_seen_' + uid;
+        const key = summaryKey('last_seen');
+        if (!key) return null;
         let prev = 0;
         try { prev = Number(localStorage.getItem(key) || 0); } catch (e) { prev = 0; }
         const nowTs = Date.now();
-        if (!prev) { try { localStorage.setItem(key, String(nowTs)); } catch (e) { } return null; }
+        let pending = summaryLoadPending();
+        if (!prev) { try { localStorage.setItem(key, String(nowTs)); } catch (e) { } return pending; }
         const rows = state.allStudents || [];
         const prevISO = new Date(prev).toISOString().slice(0, 10);
         const fresh = rows.filter(function (s) { return s.created_at && new Date(s.created_at).getTime() > prev; });
         const paid = rows.filter(function (s) { return s.fees_paid_on && String(s.fees_paid_on).slice(0, 10) >= prevISO; });
+        if (!fresh.length && !paid.length) { try { localStorage.setItem(key, String(nowTs)); } catch (e) { } return pending; }
+        pending = pending || { st: [], pd: [] };
+        const has = function (arr, id) { return arr.some(function (x) { return x.id === id; }); };
+        fresh.forEach(function (s) { if (!has(pending.st, s.id)) pending.st.push({ id: s.id, name: s.name }); });
+        paid.forEach(function (s) { if (!has(pending.pd, s.id)) pending.pd.push({ id: s.id, name: s.name }); });
         try { localStorage.setItem(key, String(nowTs)); } catch (e) { }
-        if (!fresh.length && !paid.length) return null;
-        return { n: fresh.length, names: fresh.slice(0, 5).map(function (s) { return s.name; }), paid: paid.length };
+        summarySavePending(pending);
+        return pending;
     }
 
-    function summaryCard() {
-        const s = state.lastSummary;
-        if (!s) return '';
-        const parts = [];
-        if (s.n) parts.push(s.n + ' طالب جديد' + (s.names.length ? ' (' + s.names.join('، ') + ')' : ''));
-        if (s.paid) parts.push(s.paid + ' حالة دفع اتغيرت');
-        if (!parts.length) return '';
-        return '<div class="msg msg--info" style="margin-bottom:12px">من آخر زيارة: ' + esc(parts.join(' · ')) + '</div>';
+    function summaryBanner() {
+        const p = state.lastSummary;
+        if (!p) return '';
+        const st = p.st || [], pd = p.pd || [];
+        if (!st.length && !pd.length) return '';
+        const lines = [];
+        if (st.length) {
+            const names = st.slice(0, 6).map(function (s) { return esc(s.name || ''); });
+            lines.push('<div style="margin-top:8px"><b>' + st.length + ' طالب جديد</b>' +
+                (names.length ? '<div class="meta" style="margin-top:2px">' + names.join('، ') + (st.length > 6 ? ' وغيرهم' : '') + '</div>' : '') + '</div>');
+        }
+        if (pd.length) {
+            const names = pd.slice(0, 6).map(function (s) { return esc(s.name || ''); });
+            lines.push('<div style="margin-top:8px"><b>' + pd.length + ' حالة دفع اتغيرت</b>' +
+                (names.length ? '<div class="meta" style="margin-top:2px">' + names.join('، ') + (pd.length > 6 ? ' وغيرهم' : '') + '</div>' : '') + '</div>');
+        }
+        return '<div id="newbanner" class="card" style="border:2px solid var(--gold,#d4af37);background:rgba(212,175,55,.12);margin-bottom:14px">' +
+            '<div class="row" style="justify-content:space-between;align-items:center;gap:10px">' +
+                '<b style="font-size:1.05em">من آخر زيارة</b>' +
+                '<button class="btn btn--sm" data-act="summary-done" type="button">تم</button>' +
+            '</div>' + lines.join('') + '</div>';
+    }
+
+    function summaryDismiss() {
+        state.lastSummary = null;
+        summarySavePending(null);
+        const el = document.getElementById('newbanner');
+        if (el) el.remove();
     }
 
     async function fetchStudents() {
@@ -534,10 +614,10 @@
                 }
             } catch (e) { }
         }
-        if (!state.summaryDone && state.staff && state.staff.active) {
+        if (!state.summaryDone && state.staff && state.staff.active && canFees()) {
             state.summaryDone = true;
             state.lastSummary = summarySinceLastVisit();
-            if (state.lastSummary && state.lastSummary.n) beepNewStudent();
+            if (state.lastSummary) beepNewStudent();
         }
         state.students = list;
     }
@@ -1342,7 +1422,7 @@
             const r = rateFor(s);
             return sum + (r != null ? Number(r) : Number(s.fees_amount || 0));
         }, 0);
-        return '<h2 class="title">الرئيسية</h2>' + summaryCard() + pushCard() + pendingBox(pending) +
+        return '<h2 class="title">الرئيسية</h2>' + summaryBanner() + pushCard() + pendingBox(pending) +
             '<div class="stats">' +
                 '<div class="stat" data-goto="students-active" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + total + '</div><div class="l">طالب مسجل</div><div class="meta">اضغط لعرض الطلاب</div></div>' +
                 (isOwner() ? '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div><div class="meta">اضغط للحسابات</div></div>' +
@@ -2050,6 +2130,8 @@
         });
         const logout = app.querySelector('[data-act="logout"]');
         if (logout) logout.addEventListener('click', signOut);
+        const sumDone = app.querySelector('[data-act="summary-done"]');
+        if (sumDone) sumDone.addEventListener('click', summaryDismiss);
         const mode = app.querySelector('[data-act="login-mode"]');
         if (mode) mode.addEventListener('click', function () {
             state.loginMode = mode.getAttribute('data-mode');
