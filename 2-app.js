@@ -1190,7 +1190,7 @@
         try {
             if (state.view === 'home') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
-            if (state.view === 'fees' && isOwner()) { await loadFeeRates(); }
+            if ((state.view === 'fees' || state.view === 'home') && isOwner()) { await loadFeeRates(); }
             if (state.view === 'students') { await fetchGroups(); }
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
@@ -1236,9 +1236,12 @@
         const active = state.students.filter(function (s) { return !isPendingStudent(s); });
         const pending = state.students.filter(isPendingStudent);
         const total = active.length;
-        const late = active.filter(function (s) { return s.fees_status === 'متأخر'; }).length;
-        const lateTotal = active.filter(function (s) { return s.fees_status === 'متأخر'; })
-            .reduce(function (sum, s) { return sum + Number(s.fees_amount || 0); }, 0);
+        const lateRows = active.filter(function (s) { return s.fees_status !== 'مدفوع'; });
+        const late = lateRows.length;
+        const lateTotal = lateRows.reduce(function (sum, s) {
+            const r = rateFor(s);
+            return sum + (r != null ? Number(r) : Number(s.fees_amount || 0));
+        }, 0);
         return '<h2 class="title">الرئيسية</h2>' + pendingBox(pending) +
             '<div class="stats">' +
                 '<div class="stat" data-goto="students-active" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + total + '</div><div class="l">طالب مسجل</div><div class="meta">اضغط لعرض الطلاب</div></div>' +
