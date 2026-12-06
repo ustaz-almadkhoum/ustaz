@@ -1461,24 +1461,49 @@
         return out;
     }
 
+    function pushSupported() {
+        return ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
+    }
+
     function pushDeniedHelp() {
         return '<div class="meta">الإشعارات مرفوضة للموقع ده في المتصفح. عشان تسمح: في كروم دوس على علامة القفل (أو التلات نقط) جنب اللينك ← الإشعارات ← السماح، وبعدها دوس «جرّب تاني».</div>';
     }
 
-    function pushCardInner() {
-        const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
-        if (supported && Notification.permission === 'granted') {
-            return '<b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>';
+    function pushRetryBtn(label) {
+        return '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">' + (label || 'جرّب تاني') + '</button>';
+    }
+
+    async function ensurePushSubscription(interactive) {
+        if (!pushSupported()) return { ok: false, reason: 'unsupported' };
+        if (Notification.permission !== 'granted') {
+            if (!interactive) return { ok: false, reason: 'not-granted' };
+            let p = Notification.permission;
+            if (p !== 'granted') p = await Notification.requestPermission();
+            if (p !== 'granted') return { ok: false, reason: 'denied' };
         }
-        if (!supported) {
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array('BAdz3hHC4ajdEg0HUlT9V5xawcEDchpzCGr2QfZh4EW06MdT5MoRKWFP9vm7ritzR1zlVzGBHyup2Wg0QwMOTO0') });
+        const j = sub.toJSON();
+        const r = await sb.rpc('staff_save_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: String(navigator.userAgent).slice(0, 180) });
+        if (r.error) return { ok: false, reason: 'save', msg: errText(r.error) };
+        state.pushOk = true;
+        return { ok: true };
+    }
+
+    function pushCardInner() {
+        if (!pushSupported()) {
             return '<b>الإشعارات</b><div class="meta">المتصفح اللي فاتح بيه المنصة مش بيدعم الإشعارات. انسخ اللينك <span dir="ltr">mohamed-almadkhoum.com</span> وافتحه من كروم على الأندرويد، وبعدها هتلاقي هنا زرار «فعّل الإشعارات».</div>';
         }
         if (Notification.permission === 'denied') {
-            return '<b>الإشعارات مقفولة</b>' + pushDeniedHelp() +
-                '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>';
+            return '<b>الإشعارات مقفولة</b>' + pushDeniedHelp() + pushRetryBtn();
         }
-        return '<b>فعّل الإشعارات</b><div class="meta">عشان يوصلك تنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>' +
-            '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">فعّل الإشعارات</button>';
+        if (Notification.permission === 'granted') {
+            if (state.pushOk) return '<b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>';
+            return '<b>الإشعارات</b><div class="meta">المتصفح سامح بالإشعارات، بس الجهاز لسه مش مربوط بالمنصة. دوس الزرار ده مرة واحدة.</div>' + pushRetryBtn('اربط الإشعارات بالجهاز');
+        }
+        return '<b>فعّل الإشعارات</b><div class="meta">عشان يوصلك تنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>' + pushRetryBtn('فعّل الإشعارات');
     }
 
     function pushCardSet(html) {
@@ -1490,39 +1515,36 @@
     }
 
     async function enablePush() {
+        pushCardSet('<b>بنجهّز الإشعارات…</b>');
         try {
-            const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
-            if (!supported) { pushCardSet(pushCardInner()); return; }
-            if (Notification.permission === 'denied') {
-                pushCardSet('<b>الإشعارات مقفولة</b>' + pushDeniedHelp() +
-                    '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>');
-                return;
+            const r = await ensurePushSubscription(true);
+            if (r.ok) {
+                pushCardSet('<b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>');
+            } else if (r.reason === 'denied') {
+                pushCardSet('<b>الإشعارات مقفولة</b>' + pushDeniedHelp() + pushRetryBtn());
+            } else if (r.reason === 'unsupported') {
+                pushCardSet(pushCardInner());
+            } else {
+                pushCardSet('<b>الإشعارات لسه مش مفعّلة</b><div class="meta">' + esc(r.msg || 'حاول تاني بعد شوية.') + '</div>' + pushRetryBtn());
             }
-            pushCardSet('<b>بنجهّز الإشعارات…</b>');
-            let perm = Notification.permission;
-            if (perm !== 'granted') perm = await Notification.requestPermission();
-            if (perm !== 'granted') {
-                pushCardSet('<b>الإشعارات مقفولة</b>' + pushDeniedHelp() +
-                    '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>');
-                return;
-            }
-            const reg = await navigator.serviceWorker.register('/sw.js');
-            await navigator.serviceWorker.ready;
-            const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array('BAdz3hHC4ajdEg0HUlT9V5xawcEDchpzCGr2QfZh4EW06MdT5MoRKWFP9vm7ritzR1zlVzGBHyup2Wg0QwMOTO0') });
-            const j = sub.toJSON();
-            const r = await sb.rpc('staff_save_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: String(navigator.userAgent).slice(0, 180) });
-            if (r.error) throw r.error;
-            pushCardSet('<b>الإشعارات مفعّلة</b><div class="meta">الجهاز ده هيوصله تنبيه لما يدخل طالب جديد ولما يحين يوم التحصيل.</div>');
         } catch (e) {
-            pushCardSet('<b>الإشعارات لسه مش مفعّلة</b><div class="meta">' + esc(errText(e)) + '</div>' +
-                '<button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">جرّب تاني</button>');
+            pushCardSet('<b>الإشعارات لسه مش مفعّلة</b><div class="meta">' + esc(errText(e)) + '</div>' + pushRetryBtn());
         }
+    }
+
+    function pushAuto() {
+        if (state.pushTried || state.pushOk) return;
+        if (!state.staff || !state.staff.active || !canFees()) return;
+        if (!pushSupported() || Notification.permission !== 'granted') return;
+        state.pushTried = true;
+        ensurePushSubscription(false).then(function () { pushCardSet(pushCardInner()); }, function () { pushCardSet(pushCardInner()); });
     }
 
     function pushCard() {
         try {
             if (!state.staff || !state.staff.active) return '';
             if (!canFees()) return '';
+            setTimeout(pushAuto, 400);
             return '<div class="card" id="pushcard" style="margin-bottom:12px">' + pushCardInner() + '</div>';
         } catch (e) { return ''; }
     }
