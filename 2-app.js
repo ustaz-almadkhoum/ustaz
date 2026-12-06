@@ -1685,7 +1685,7 @@
 
     function waPhoneFor(s, mode) {
         if (!s) return '';
-        const raw = mode === 'parent' ? s.parent_phone : (s.student_phone || s.parent_phone);
+        const raw = mode === 'parent' ? s.parent_phone : s.student_phone;
         return waPhone(raw || '');
     }
 
@@ -1732,7 +1732,7 @@
         const seen = {};
         const out = [];
         (list || []).forEach(function (s) {
-            const num = waPhone((s && (s.student_phone || s.parent_phone)) || '');
+            const num = waPhone((s && s.student_phone) || '');
             if (!num || seen[num]) return;
             seen[num] = 1;
             const nm = waVcfName(s);
@@ -1760,7 +1760,7 @@
             '<div class="meta">' + q.ids.length + ' طالب. مفيش إرسال تلقائي: الرسالة بتفتح جاهزة في واتساب وإنت اللي تدوس إرسال.</div>' +
             '<div class="field" style="margin-top:10px"><label>نص الرسالة</label><textarea id="wa-body" rows="6">' + esc(q.tpl) + '</textarea>' + waTokensHelp() + '</div>' +
             '<div class="field"><label>الرقم</label><select id="wa-phone">' +
-                '<option value="student"' + (q.phone === 'student' ? ' selected' : '') + '>موبايل الطالب (ولو مش موجود: ولي الأمر)</option>' +
+                '<option value="student"' + (q.phone === 'student' ? ' selected' : '') + '>موبايل الطالب</option>' +
                 '<option value="parent"' + (q.phone === 'parent' ? ' selected' : '') + '>موبايل ولي الأمر</option>' +
             '</select></div>' +
             '<div class="msg msg--info"><b>معاينة لأول طالب:</b><div id="wa-prev" style="white-space:pre-wrap;margin-top:6px">' + esc(prev) + '</div></div>' +
@@ -1781,10 +1781,11 @@
                     : '<span class="pill pill--late">مفيش رقم</span>') +
                 '</div>';
         }).join('');
+        const noNum = q.ids.filter(function (id) { return !waPhoneFor(findStudent(id) || {}, q.phone); }).length;
         const openedN = Object.keys(q.opened || {}).length;
         const doneN = Object.keys(q.done || {}).filter(function (k) { return q.done[k]; }).length;
         return '<div class="modal" style="max-height:88vh;overflow:auto"><h3>طابور واتساب — ' + esc(q.label) + '</h3>' +
-            '<div class="meta">اتفتح للإرسال: ' + openedN + ' من ' + q.ids.length + ' · اتعلّم «اتبعت»: ' + doneN + '</div>' +
+            '<div class="meta">اتفتح للإرسال: ' + openedN + ' من ' + q.ids.length + ' · اتعلّم «اتبعت»: ' + doneN + (noNum ? (' · من غير رقم: ' + noNum) : '') + '</div>' +
             '<div class="msg msg--info" style="margin:8px 0">دوس «افتح واتساب» لكل طالب، الرسالة تفتح جاهزة، وبعد ما تبعت علّم «اتبعت». بيتسجل في «الرسائل» إنها اتفتحت للإرسال.</div>' +
             rows +
             '<div class="actions"><button class="btn btn--ghost" type="button" id="wa-close">قفل</button></div></div>';
