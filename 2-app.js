@@ -275,6 +275,7 @@
         });
         if (state.session) {
             await loadStaff();
+            await flushSignupDraft();
         }
         render();
         paintOfflineBar();
@@ -295,6 +296,22 @@
         document.addEventListener('visibilitychange', refreshQuietly);
         window.addEventListener('focus', refreshQuietly);
         if (netOnline()) syncQueue(true);
+    }
+
+    async function flushSignupDraft() {
+        let d = null;
+        try { d = JSON.parse(localStorage.getItem('ustaz_signup_draft') || 'null'); } catch (e) { d = null; }
+        if (!d || !d.payload || !state.session || !state.session.user) return;
+        const email = String(state.session.user.email || '').toLowerCase();
+        if (String(d.email || '').toLowerCase() !== email) return;
+        if (state.staff && state.staff.active) { try { localStorage.removeItem('ustaz_signup_draft'); } catch (e) {} return; }
+        if (state.signupProfile && state.signupProfile.submitted) { try { localStorage.removeItem('ustaz_signup_draft'); } catch (e) {} return; }
+        const r = await sb.rpc('student_submit_profile', d.payload);
+        if (!r.error) {
+            try { localStorage.removeItem('ustaz_signup_draft'); } catch (e) {}
+            flash('ok', 'تم تسجيل بياناتك. الأستاذ محمد هيبعتلك الكارت، امسح الـQR اللي عليه عشان يتفعل حسابك.');
+            await loadStaff();
+        }
     }
 
     async function loadStaff() {
@@ -336,6 +353,7 @@
         const { error } = await sb.auth.signInWithPassword({ email: email, password: password });
         if (error) throw error;
         await loadStaff();
+        await flushSignupDraft();
     }
 
     function renderRecovery() {
@@ -1009,6 +1027,19 @@
             const thanSel = isThanawi(gSel);
             go.disabled = true; go.textContent = 'بيتسجل…';
             try {
+                const draftPayload = {
+                    p_address: String(fd.get('address') || '').trim(),
+                    p_student_phone: sPhone,
+                    p_parent_phone: String(fd.get('parent_phone') || '').trim(),
+                    p_grade: gSel,
+                    p_track: thanSel ? String(fd.get('sheba') || '').trim() : '',
+                    p_college: thanSel ? '' : String(fd.get('masar') || '').trim(),
+                    p_branch: String(fd.get('branch') || '') || null,
+                    p_days: String(fd.get('days') || ''),
+                    p_slot_time: slotValue(fd, 'slot_time') || null,
+                    p_fees_amount: Number(fd.get('fees_amount'))
+                };
+                try { localStorage.setItem('ustaz_signup_draft', JSON.stringify({ email: email, payload: draftPayload })); } catch (e) {}
                 const up = await sb.auth.signUp({
                     email: email, password: pass,
                     options: { data: { full_name: fullName, phone: sPhone, kind: 'student' } }
@@ -1023,19 +1054,9 @@
                         return;
                     }
                 }
-                const r = await sb.rpc('student_submit_profile', {
-                    p_address: String(fd.get('address') || '').trim(),
-                    p_student_phone: sPhone,
-                    p_parent_phone: String(fd.get('parent_phone') || '').trim(),
-                    p_grade: gSel,
-                    p_track: thanSel ? String(fd.get('sheba') || '').trim() : '',
-                    p_college: thanSel ? '' : String(fd.get('masar') || '').trim(),
-                    p_branch: String(fd.get('branch') || '') || null,
-                    p_days: String(fd.get('days') || ''),
-                    p_slot_time: slotValue(fd, 'slot_time') || null,
-                    p_fees_amount: Number(fd.get('fees_amount'))
-                });
+                const r = await sb.rpc('student_submit_profile', draftPayload);
                 if (r.error) throw r.error;
+                try { localStorage.removeItem('ustaz_signup_draft'); } catch (e) {}
                 flash('ok', 'تم تسجيلك يا ' + fullName + '. الأستاذ محمد هيبعتلك الكارت، وامسح الـQR اللي عليه عشان يتفعل حسابك.');
                 state.loginMode = 'login';
                 await loadStaff();
