@@ -1702,6 +1702,7 @@
             '<div class="row" style="gap:8px;align-items:center">' +
             '<span class="pill ' + (n ? 'pill--ok' : 'pill--off') + '" data-bulk-count>محدد: ' + n + '</span>' +
             '<button class="btn btn--sm" type="button" data-act="wa-selected"' + (n ? '' : ' disabled') + '>واتساب للمحددين</button>' +
+            '<button class="btn btn--ghost btn--sm" type="button" data-act="wa-vcf"' + (n ? '' : ' disabled') + '>نزّل جهات الاتصال</button>' +
             '<button class="btn btn--ghost btn--sm" type="button" data-act="wa-clear"' + (n ? '' : ' disabled') + '>إلغاء التحديد</button>' +
             '</div></div></div>';
     }
@@ -1714,11 +1715,41 @@
         if (go) go.disabled = !n;
         const cl = document.querySelector('[data-act="wa-clear"]');
         if (cl) cl.disabled = !n;
+        const vc = document.querySelector('[data-act="wa-vcf"]');
+        if (vc) vc.disabled = !n;
     }
 
     function waGroupStudents(gkey) {
         const src = (state.allStudents && state.allStudents.length ? state.allStudents : state.students) || [];
         return src.filter(function (s) { return [s.branch || '', s.days || '', s.slot_time || ''].join('|') === gkey; });
+    }
+
+    function waVcfName(s) {
+        return String((s && s.name) || 'طالب').replace(/[\r\n;,\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function waVcfText(list) {
+        const seen = {};
+        const out = [];
+        (list || []).forEach(function (s) {
+            const num = waPhone((s && (s.student_phone || s.parent_phone)) || '');
+            if (!num || seen[num]) return;
+            seen[num] = 1;
+            const nm = waVcfName(s);
+            out.push('BEGIN:VCARD', 'VERSION:3.0', 'FN:' + nm, 'N:' + nm + ';;;;', 'TEL;TYPE=CELL:+' + num, 'END:VCARD');
+        });
+        return out.length ? out.join('\r\n') + '\r\n' : '';
+    }
+
+    function waDownloadVcf(list, name) {
+        const txt = waVcfText(list);
+        if (!txt) { flash('err', 'مفيش أرقام في القايمة دي.'); render(); return; }
+        const n = (txt.match(/BEGIN:VCARD/g) || []).length;
+        const ok = downloadBlob(new Blob([txt], { type: 'text/vcard;charset=utf-8' }), name || ('ustaz-contacts-' + n + '.vcf'));
+        flash(ok ? 'ok' : 'err', ok
+            ? 'نزّلنا ملف فيه ' + n + ' جهة اتصال. افتحه مرة واحدة على الموبايل وهيضيفهم كلهم في جهات الاتصال.'
+            : 'المتصفح منع التنزيل. جرّب من كروم على الموبايل.');
+        render();
     }
 
     function waComposeHtml() {
@@ -2043,7 +2074,7 @@
                 '<div class="meta">' + g.list.length + ' طالب' + (isOwner() && late ? ' — ' + late + ' مصروفاتهم متأخرة' : '') + '</div>' +
                 '<div class="meta" style="margin-top:8px;color:#d4af37">' + (open ? 'اضغط للإخفاء ▲' : 'اضغط لعرض الطلاب (' + g.list.length + ') ▼') + '</div>' +
                 (open ? '<div style="margin-top:8px">' + names + '</div>' : '') +
-                (can('message') ? '<div style="margin-top:10px"><button class="btn btn--ghost btn--sm" type="button" data-group-wa="' + esc(gkey) + '">واتساب للمجموعة (' + g.list.length + ')</button></div>' : '') +
+                (can('message') ? '<div style="margin-top:10px"><button class="btn btn--ghost btn--sm" type="button" data-group-wa="' + esc(gkey) + '">واتساب للمجموعة (' + g.list.length + ')</button> <button class="btn btn--ghost btn--sm" type="button" data-group-vcf="' + esc(gkey) + '">نزّل جهات الاتصال</button></div>' : '') +
                 (isOwner() ? '<div style="margin-top:10px"><button class="btn btn--danger btn--sm" type="button" data-group-del="' + esc(gkey) + '" data-group-n="' + g.list.length + '">حذف المجموعة</button></div>' : '') + '</div>';
         };
         const byBranch = {};
@@ -2360,6 +2391,20 @@
             const all = app.querySelector('[data-bulk-all]');
             if (all) all.checked = false;
             waBulkRefresh();
+        });
+        app.querySelectorAll('[data-group-vcf]').forEach(function (btn) {
+            btn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                const gkey = btn.getAttribute('data-group-vcf');
+                const parts = String(gkey).split('|');
+                waDownloadVcf(waGroupStudents(gkey), 'ustaz-' + String(parts[1] || 'group').replace(/\s+/g, '-') + '.vcf');
+            });
+        });
+        const waVcfBtn = app.querySelector('[data-act="wa-vcf"]');
+        if (waVcfBtn) waVcfBtn.addEventListener('click', function () {
+            const ids = waSelectedIds();
+            if (!ids.length) { flash('err', 'علّم على طالب واحد على الأقل الأول.'); render(); return; }
+            waDownloadVcf(ids.map(findStudent), 'ustaz-selected-contacts.vcf');
         });
         app.querySelectorAll('[data-group-wa]').forEach(function (btn) {
             btn.addEventListener('click', function (ev) {
