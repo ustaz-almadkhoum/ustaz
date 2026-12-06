@@ -66,6 +66,8 @@
         focusGroup: '',
         lastSummary: null,
         summaryDone: false,
+        periodRows: [],
+        periodOnlyUnpaid: true,
         busy: false,
         flash: null,
     };
@@ -1250,6 +1252,7 @@
         if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
         if (isOwner()) items.push({ id: 'fees', label: 'المصروفات' });
+        if (can('view') || can('register')) items.push({ id: 'collection', label: 'التحصيل' });
         if (can('view') || can('register')) items.push({ id: 'groups', label: 'المجموعات' });
         if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
@@ -1285,6 +1288,7 @@
         try {
             if (state.view === 'home') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
+            if (state.view === 'collection') { await fetchStudents(); await loadPeriod(); }
             if ((state.view === 'fees' || state.view === 'home') && isOwner()) { await loadFeeRates(); }
             if (state.view === 'students') { await fetchGroups(); }
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
@@ -1301,7 +1305,7 @@
         const flashHtml = drawFlash();
         const views = {
             home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
-            fees: viewFees, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
+            fees: viewFees, collection: viewCollection, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
             cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent,
         };
         if (state.view === 'cards') { setTimeout(paintCards, 30); }
@@ -1337,7 +1341,7 @@
             const r = rateFor(s);
             return sum + (r != null ? Number(r) : Number(s.fees_amount || 0));
         }, 0);
-        return '<h2 class="title">الرئيسية</h2>' + summaryCard() + pendingBox(pending) +
+        return '<h2 class="title">الرئيسية</h2>' + summaryCard() + pushCard() + pendingBox(pending) +
             '<div class="stats">' +
                 '<div class="stat" data-goto="students-active" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + total + '</div><div class="l">طالب مسجل</div><div class="meta">اضغط لعرض الطلاب</div></div>' +
                 (isOwner() ? '<div class="stat" data-goto="fees" role="button" tabindex="0" style="cursor:pointer"><div class="n">' + late + '</div><div class="l">متأخرين في المصروفات</div><div class="meta">اضغط للحسابات</div></div>' +
@@ -1413,6 +1417,72 @@
             if (state.activeOnly && isPendingStudent(s)) return false;
             return true;
         });
+    }
+
+    function periodNowClient() {
+        try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(0, 7); } catch (e) { return new Date().toISOString().slice(0, 7); }
+    }
+
+    async function loadPeriod() {
+        const res = await sb.rpc('staff_period_list', { p_period: periodNowClient() });
+        state.periodRows = (!res.error && res.data) ? res.data : [];
+    }
+
+    function viewCollection() {
+        const per = periodNowClient();
+        const all = state.periodRows || [];
+        const unpaid = all.filter(function (r) { return r.status !== 'مدفوع'; });
+        const rows = state.periodOnlyUnpaid ? unpaid : all;
+        let day = 1;
+        try { day = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(8, 10)) || 1; } catch (e) { day = 1; }
+        return '<h2 class="title">تحصيل شهر ' + esc(per) + '</h2>' +
+            (day >= 10
+                ? '<div class="msg msg--info" style="margin-bottom:12px">النهارده ' + day + ': وقت تحصيل مصروفات الشهر. فاضل ' + unpaid.length + ' طالب.</div>'
+                : '<div class="msg msg--info" style="margin-bottom:12px">قايمة الشهر. التنبيه بيبدأ يوم ١٠.</div>') +
+            '<div class="row" style="gap:8px;margin-bottom:10px">' +
+                '<button class="btn btn--sm' + (state.periodOnlyUnpaid ? '' : ' btn--ghost') + '" data-act="period-unpaid" type="button">اللي ما دفعش (' + unpaid.length + ')</button>' +
+                '<button class="btn btn--sm' + (state.periodOnlyUnpaid ? ' btn--ghost' : '') + '" data-act="period-all" type="button">الكل (' + all.length + ')</button>' +
+            '</div>' +
+            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>#</th><th>الاسم</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>' +
+                rows.map(function (r, i) {
+                    const paid = r.status === 'مدفوع';
+                    return '<tr' + (paid ? ' style="background:rgba(34,160,90,.18)"' : '') + '><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(placeLabel(r.branch)) + '</td><td>' + esc(r.days || '') + '</td><td>' + fmtTime(r.slot_time) + '</td><td dir="ltr">' + money(r.amount) + '</td>' +
+                        '<td><button class="btn btn--ghost btn--sm" type="button" data-pay-period="' + esc(r.student_id) + '"><span class="pill ' + (paid ? 'pill--ok' : 'pill--late') + '">' + (paid ? 'مدفوع ✓' : 'لم يدفع') + '</span></button></td></tr>';
+                }).join('') + '</tbody></table></div>' : '<div class="empty">مفيش طلاب في القايمة.</div>');
+    }
+
+    function urlB64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - base64String.length % 4) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const raw = atob(base64);
+        const out = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+    }
+
+    async function enablePush() {
+        try {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) { flash('err', 'المتصفح ده مش بيدعم الإشعارات.'); render(); return; }
+            const perm = await Notification.requestPermission();
+            if (perm !== 'granted') { flash('err', 'لازم تسمح بالإشعارات من المتصفح.'); render(); return; }
+            const reg = await navigator.serviceWorker.register('/sw.js');
+            await navigator.serviceWorker.ready;
+            const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array('BAdz3hHC4ajdEg0HUlT9V5xawcEDchpzCGr2QfZh4EW06MdT5MoRKWFP9vm7ritzR1zlVzGBHyup2Wg0QwMOTO0') });
+            const j = sub.toJSON();
+            const r = await sb.rpc('staff_save_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: String(navigator.userAgent).slice(0, 180) });
+            if (r.error) throw r.error;
+            flash('ok', 'اتفعّلت الإشعارات على الجهاز ده.');
+        } catch (e) { flash('err', errText(e)); }
+        render();
+    }
+
+    function pushCard() {
+        try {
+            if (!state.staff || !state.staff.active) return '';
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return '';
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') return '';
+            return '<div class="card" style="margin-bottom:12px"><b>فعّل الإشعارات</b><div class="meta">عشان يوصلك صوت وتنبيه على الموبايل لما يدخل طالب جديد ولما يحين يوم التحصيل.</div><button class="btn btn--sm" data-act="enable-push" type="button" style="margin-top:8px">فعّل الإشعارات</button></div>';
+        } catch (e) { return ''; }
     }
 
     function viewStudents() {
@@ -2012,6 +2082,28 @@
                 loadView();
             });
         });
+        app.querySelectorAll('[data-pay-period]').forEach(function (btn) {
+            btn.addEventListener('click', async function (ev) {
+                ev.stopPropagation();
+                ev.preventDefault();
+                const id = btn.getAttribute('data-pay-period');
+                const r0 = (state.periodRows || []).find(function (x) { return x.student_id === id; });
+                const next = (r0 && r0.status === 'مدفوع') ? 'متأخر' : 'مدفوع';
+                btn.disabled = true;
+                const r = await sb.rpc('staff_set_period_payment', { p_student_id: id, p_period: periodNowClient(), p_status: next });
+                if (r.error) { btn.disabled = false; alert(errText(r.error)); return; }
+                flash('ok', next === 'مدفوع' ? 'اتعلم «مدفوع» لشهر ' + periodNowClient() : 'اتعلم «لم يدفع».');
+                loadView();
+            });
+        });
+        app.querySelectorAll('[data-act="period-unpaid"]').forEach(function (btn) {
+            btn.addEventListener('click', function () { state.periodOnlyUnpaid = true; loadView(); });
+        });
+        app.querySelectorAll('[data-act="period-all"]').forEach(function (btn) {
+            btn.addEventListener('click', function () { state.periodOnlyUnpaid = false; loadView(); });
+        });
+        const pushBtn = app.querySelector('[data-act="enable-push"]');
+        if (pushBtn) pushBtn.addEventListener('click', enablePush);
         app.querySelectorAll('[data-del]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 const s = findStudent(btn.getAttribute('data-del'));
