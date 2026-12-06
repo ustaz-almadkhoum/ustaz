@@ -526,9 +526,21 @@
         const k = summaryKey('pending_summary');
         if (!k) return;
         try {
-            if (p) localStorage.setItem(k, JSON.stringify(p));
+            if (p) localStorage.setItem(k, JSON.stringify({ st: p.st || [], pd: p.pd || [] }));
             else localStorage.removeItem(k);
         } catch (e) { }
+    }
+
+    function summaryLoadPaidSeen() {
+        const k = summaryKey('paid_seen');
+        if (!k) return null;
+        try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; }
+    }
+
+    function summarySavePaidSeen(map) {
+        const k = summaryKey('paid_seen');
+        if (!k) return;
+        try { localStorage.setItem(k, JSON.stringify(map)); } catch (e) { }
     }
 
     function summarySinceLastVisit() {
@@ -537,19 +549,31 @@
         let prev = 0;
         try { prev = Number(localStorage.getItem(key) || 0); } catch (e) { prev = 0; }
         const nowTs = Date.now();
-        let pending = summaryLoadPending();
-        if (!prev) { try { localStorage.setItem(key, String(nowTs)); } catch (e) { } return pending; }
         const rows = state.allStudents || [];
-        const prevISO = new Date(prev).toISOString().slice(0, 10);
+        let pending = summaryLoadPending();
+        const seen = summaryLoadPaidSeen() || {};
+        const paidOf = function (s) { return s.fees_paid_on ? String(s.fees_paid_on).slice(0, 10) : ''; };
+        if (!prev) {
+            const base = {};
+            rows.forEach(function (s) { if (paidOf(s)) base[s.id] = paidOf(s); });
+            summarySavePaidSeen(base);
+            try { localStorage.setItem(key, String(nowTs)); } catch (e) { }
+            return pending;
+        }
         const fresh = rows.filter(function (s) { return s.created_at && new Date(s.created_at).getTime() > prev; });
-        const paid = rows.filter(function (s) { return s.fees_paid_on && String(s.fees_paid_on).slice(0, 10) >= prevISO; });
+        const paid = rows.filter(function (s) { const d = paidOf(s); return !!d && seen[s.id] !== d; });
         if (!fresh.length && !paid.length) { try { localStorage.setItem(key, String(nowTs)); } catch (e) { } return pending; }
         pending = pending || { st: [], pd: [] };
         const has = function (arr, id) { return arr.some(function (x) { return x.id === id; }); };
         fresh.forEach(function (s) { if (!has(pending.st, s.id)) pending.st.push({ id: s.id, name: s.name }); });
-        paid.forEach(function (s) { if (!has(pending.pd, s.id)) pending.pd.push({ id: s.id, name: s.name }); });
+        paid.forEach(function (s) {
+            if (!has(pending.pd, s.id)) pending.pd.push({ id: s.id, name: s.name });
+            seen[s.id] = paidOf(s);
+        });
+        summarySavePaidSeen(seen);
         try { localStorage.setItem(key, String(nowTs)); } catch (e) { }
         summarySavePending(pending);
+        pending.fresh = true;
         return pending;
     }
 
@@ -617,7 +641,7 @@
         if (!state.summaryDone && state.staff && state.staff.active && canFees()) {
             state.summaryDone = true;
             state.lastSummary = summarySinceLastVisit();
-            if (state.lastSummary) beepNewStudent();
+            if (state.lastSummary && state.lastSummary.fresh) beepNewStudent();
         }
         state.students = list;
     }
