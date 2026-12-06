@@ -1427,7 +1427,7 @@
             (list.length ? '<div class="tablewrap"><table><thead><tr>' +
                 '<th>#</th><th>الاسم</th><th>الصف</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>المبلغ</th><th>حالة الدفع</th><th>موبايل الطالب</th><th>موبايل ولي الأمر</th><th></th>' +
                 '</tr></thead><tbody>' + list.map(function (s, idx) {
-                    return '<tr><td>' + (idx + 1) + '</td><td><b>' + esc(s.name) + '</b>' + (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
+                    return '<tr' + (s.fees_status === 'مدفوع' ? ' class="row-paid" style="background:rgba(34,160,90,.18)"' : '') + '><td>' + (idx + 1) + '</td><td><b>' + esc(s.name) + '</b>' + (!isDataComplete(s) ? ' <span class="pill pill--late">طالب لم يستكمل التسجيل</span>' : (isPendingStudent(s) ? ' <span class="pill pill--late">طالب جديد — غير مفعّل</span>' : '')) + '<div class="meta">' + esc(s.address || '') + '</div></td>' +
                         '<td>' + esc(gradeLabel(s.grade)) + '<div class="meta">' + esc(s.track || s.college || '') + '</div></td>' +
                         '<td>' + esc(placeLabel(s.branch)) + '</td><td>' + esc(s.days) + '</td><td>' + fmtTime(s.slot_time) + '</td>' +
                         '<td dir="ltr">' + (s.fees_show_amount != null ? money(s.fees_show_amount) : '—') + '</td>' +
