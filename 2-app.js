@@ -2256,6 +2256,15 @@
         state.linkAttempts = res.data || [];
     }
 
+    function attemptsText(n) {
+        const num = Number(n) || 0;
+        if (num === 0) return 'مفيش محاولات';
+        if (num === 1) return 'محاولة واحدة';
+        if (num === 2) return 'محاولتان';
+        if (num >= 3 && num <= 10) return num + ' محاولات';
+        return num + ' محاولة';
+    }
+
     function viewLinkLog() {
         const all = state.linkAttempts || [];
         const days7 = linkDaysBack(7);
@@ -2274,14 +2283,15 @@
 
         const rows = linkFilteredRows();
         const nameById = {};
+        (state.allStudents || []).forEach(function (s) { nameById[s.id] = s.name; });
         (state.students || []).forEach(function (s) { nameById[s.id] = s.name; });
 
         return '<h2 class="title">محاولات الربط</h2>' +
             '<div class="grid2">' +
-                '<div class="card"><h4>النهاردة</h4><div class="meta">' + todayRows.length + ' محاولة</div></div>' +
-                '<div class="card"><h4>آخر ٧ أيام</h4><div class="meta">' + weekRows.length + ' محاولة — نجحت ' + okWeek + ' · فشلت ' + failWeek + '</div></div>' +
+                '<div class="card"><h4>النهاردة</h4><div class="meta">' + attemptsText(todayRows.length) + '</div></div>' +
+                '<div class="card"><h4>آخر ٧ أيام</h4><div class="meta">' + attemptsText(weekRows.length) + ' — نجحت ' + okWeek + ' · فشلت ' + failWeek + '</div></div>' +
             '</div>' +
-            (topCount ? '<div class="msg msg--info">أكتر خطأ متكرر في آخر ٧ أيام: <b>' + esc(linkStatusLabel(topStatus)) + '</b> — ' + topCount + ' مرة من ' + failWeek + ' محاولة فاشلة.</div>' : '') +
+            (topCount ? '<div class="msg msg--info">أكتر خطأ متكرر في آخر ٧ أيام: <b>' + esc(linkStatusLabel(topStatus)) + '</b> — ' + topCount + ' مرة من ' + attemptsText(failWeek) + ' فاشلة.</div>' : '') +
             '<div class="row" style="margin:12px 0;flex-wrap:wrap;gap:8px">' +
                 '<button class="btn btn--sm' + (state.linkOnlyFailed ? ' btn--ghost' : '') + '" data-act="link-filter" data-failed="0">الكل</button>' +
                 '<button class="btn btn--sm' + (state.linkOnlyFailed ? '' : ' btn--ghost') + '" data-act="link-filter" data-failed="1">فاشلة بس</button>' +
