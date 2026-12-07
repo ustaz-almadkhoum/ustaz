@@ -425,13 +425,12 @@
 
     /* ---------------- data ---------------- */
 
-    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at, fees_actual';
+    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at';
 
     async function loadFees() {
         const res = await sb.rpc('owner_student_fees');
         if (!res.error) return res.data || [];
-        const fb = await sb.from('students').select('id, fees_amount, fees_status, fees_paid_on');
-        return fb.error ? [] : (fb.data || []);
+        return [];
     }
 
     async function loadFeeRates() {
@@ -456,10 +455,7 @@
 
     async function saveFee(studentId, amount, status) {
         const res = await sb.rpc('owner_set_fee', { p_student_id: studentId, p_amount: amount, p_status: status });
-        if (!res.error) return true;
-        const patch = { fees_amount: amount, fees_status: status, fees_paid_on: status === 'مدفوع' ? todayISO() : null };
-        const fb = await sb.from('students').update(patch).eq('id', studentId);
-        if (fb.error) { alert(errText(fb.error)); return false; }
+        if (res.error) { alert(errText(res.error)); return false; }
         return true;
     }
 
@@ -629,7 +625,7 @@
             fees.forEach(function (f) { byId[f.student_id || f.id] = f; });
             list.forEach(function (s) {
                 const f = byId[s.id];
-                if (f) { s.fees_amount = f.fees_amount; s.fees_status = f.fees_status; s.fees_paid_on = f.fees_paid_on; }
+                if (f) { s.fees_amount = f.fees_amount; s.fees_status = f.fees_status; s.fees_paid_on = f.fees_paid_on; s.fees_actual = f.fees_actual; }
             });
         }
         if (state.staff && state.staff.active) {
@@ -1426,14 +1422,14 @@
         const items = [{ id: 'home', label: 'الرئيسية' }, { id: 'content', label: 'المحتوى' }];
         if (isOwner()) items.push({ id: 'search', label: 'بحث' });
         if (can('view') || can('register')) items.push({ id: 'students', label: 'الطلاب' });
-        if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
+        if (can('view') || can('register') || can('attendance')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
         if (isOwner()) items.push({ id: 'fees', label: 'المصروفات' });
         if (canFees() && (can('view') || can('register'))) items.push({ id: 'collection', label: 'التحصيل' });
         if (can('view') || can('register')) items.push({ id: 'groups', label: 'المجموعات' });
         if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
-        if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
+        if (can('register') || can('attendance')) items.push({ id: 'scan', label: 'مسح الحضور' });
         if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
         if (isOwner()) items.push({ id: 'files', label: 'ملفاتي' });
         if (isOwner()) items.push({ id: 'linklog', label: 'محاولات الربط' });
@@ -1979,6 +1975,7 @@
 
     function viewAttendance() {
         const list = filteredStudents();
+        const canAtt = isOwner() || can('register') || can('attendance');
         const mark = {};
         state.attendance.forEach(function (a) { mark[a.student_id + '|' + a.session_title] = a.status; });
         return '<h2 class="title">الحضور</h2>' +
@@ -1990,11 +1987,11 @@
                 list.map(function (s) {
                     const current = mark[s.student_id + '|' + state.sessionTitle] || '';
                     return '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(placeLabel(s.branch)) + '</td>' +
-                        '<td><select data-att="' + esc(s.id) + '" style="max-width:170px">' +
+                        '<td>' + (canAtt ? '<select data-att="' + esc(s.id) + '" style="max-width:170px">' +
                         '<option value="">— لسه —</option>' +
                         '<option value="present"' + (current === 'present' ? ' selected' : '') + '>حاضر</option>' +
                         '<option value="absent"' + (current === 'absent' ? ' selected' : '') + '>غايب</option>' +
-                        '</select></td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td></tr>';
+                        '</select>' : '<span class="pill ' + (current === 'present' ? 'pill--ok' : (current === 'absent' ? 'pill--late' : 'pill--off')) + '">' + (current === 'present' ? 'حاضر' : (current === 'absent' ? 'غايب' : '—')) + '</span>') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">مفيش طلاب في الفلتر ده.</div>') +
             '<div class="msg msg--info" style="margin-top:12px">كل ما تحدد حضور طالب بيتحفظ على السيرفر فورًا. رسالة الواتساب لولي الأمر بتتسجل في «الرسائل» — الإرسال التلقائي محتاج ربط واتساب رسمي.</div>';
@@ -2250,6 +2247,7 @@
                         '<label class="switch"><input type="checkbox" data-staff-active="' + esc(s.id) + '"' + (s.active ? ' checked' : '') + '> مفعّل</label>' +
                         '<label class="switch"><input type="checkbox" data-staff-flag="view" data-id="' + esc(s.id) + '"' + (s.can_view ? ' checked' : '') + '> يشوف</label>' +
                         '<label class="switch"><input type="checkbox" data-staff-flag="register" data-id="' + esc(s.id) + '"' + (s.can_register ? ' checked' : '') + '> يسجل</label>' +
+                        '<label class="switch"><input type="checkbox" data-staff-flag="attendance" data-id="' + esc(s.id) + '"' + (s.can_attendance ? ' checked' : '') + '> حضور</label>' +
                         '<label class="switch"><input type="checkbox" data-staff-flag="message" data-id="' + esc(s.id) + '"' + (s.can_message ? ' checked' : '') + '> يبعت رسائل</label>' +
                         '<button class="btn btn--ghost btn--sm" data-passwd="' + esc(s.id) + '" data-name="' + esc(s.full_name || '') + '">تغيير الباسورد</button>' +
                         '</div>') +
