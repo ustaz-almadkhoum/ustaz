@@ -1492,7 +1492,7 @@
             fees: viewFees, collection: viewCollection, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
             cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog, files: viewFiles, search: viewSearch,
         };
-        if (state.view === 'cards') { setTimeout(paintCards, 30); }
+        if (state.view === 'cards') { setTimeout(paintCards, 30); bindCardsSearch(); }
         if (state.view === 'linklog') { setTimeout(bindLinkLog, 30); }
         if (state.view === 'search') { setTimeout(bindSearch, 30); }
         if (state.view === 'files') { setTimeout(bindFiles, 30); }
@@ -3834,10 +3834,50 @@
         render();
     }
 
+    function cardDigits(v) {
+        return String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); }).replace(/[^0-9]/g, '');
+    }
+    function cardHay(s) {
+        const code = String((s && s.link_code) || '');
+        return arNorm([s && s.name, code, normalizeLinkCode(code), cardDigits(s && s.student_phone), cardDigits(s && s.parent_phone)].join(' '));
+    }
+    function cardsFiltered(list) {
+        const toks = searchTokens(state.cardsQ || '');
+        if (!toks.length) return list;
+        return list.filter(function (s) {
+            const h = cardHay(s);
+            return toks.every(function (t) { return h.indexOf(t) !== -1; });
+        });
+    }
+    function cardsSearchHtml() {
+        return '<div class="row no-print" style="margin-bottom:12px"><div class="field" style="flex:1"><label>بحث بالاسم أو الكود أو التليفون</label>' +
+            '<input type="search" id="cards-q" autocomplete="off" enterkeyhint="search" placeholder="اسم الطالب أو غيث123456 أو 0120…" value="' + esc(state.cardsQ || '') + '"></div></div>';
+    }
+    function bindCardsSearch() {
+        const inp = document.getElementById('cards-q');
+        if (!inp) return;
+        let timer = null;
+        const repaint = function () {
+            const box = document.getElementById('view');
+            if (!box) return;
+            box.innerHTML = viewCards();
+            setTimeout(paintCards, 30);
+            bindCardsSearch();
+            const n = document.getElementById('cards-q');
+            if (n) { try { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } catch (e) {} }
+        };
+        inp.addEventListener('input', function () {
+            state.cardsQ = inp.value;
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(repaint, 180);
+        });
+    }
+
     function viewCards() {
-        const list = filteredAll();
+        const base = filteredAll();
+        const list = cardsFiltered(base);
         const incomplete = list.filter(function (s) { return !isDataComplete(s); });
-        return '<h2 class="title">كروت QR</h2>' + filterBar() +
+        return '<h2 class="title">كروت QR</h2>' + filterBar() + cardsSearchHtml() +
             (incomplete.length ? '<div class="msg msg--info no-print">' + incomplete.length + ' طالب بياناتهم ناقصة وبيظهر كارتهم تحت برضه — كمّل بياناتهم عشان الكارت يطلع كامل: ' +
                 incomplete.map(function (s) { return esc(s.name || '(من غير اسم)'); }).join('، ') +
                 ' <button class="linkbtn" data-goto="students">تكميل البيانات</button></div>' : '') +
