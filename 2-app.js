@@ -429,6 +429,12 @@
 
     async function loadFees() {
         const res = await sb.rpc('owner_student_fees');
+        try {
+            const col = await sb.rpc('owner_fee_collectors');
+            const map = {};
+            if (!col.error) (col.data || []).forEach(function (r) { map[r.student_id] = r.collector; });
+            state.feeCollectors = map;
+        } catch (e) { state.feeCollectors = {}; }
         if (!res.error) return res.data || [];
         return [];
     }
@@ -1425,7 +1431,7 @@
         if (can('view') || can('register') || can('attendance')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
         if (isOwner()) items.push({ id: 'fees', label: 'المصروفات' });
-        if (canFees() && (can('view') || can('register'))) items.push({ id: 'collection', label: 'التحصيل' });
+        if (state.staff && state.staff.active) items.push({ id: 'collection', label: 'التحصيل' });
         if (can('view') || can('register')) items.push({ id: 'groups', label: 'المجموعات' });
         if (can('view') || can('message')) items.push({ id: 'messages', label: 'الرسائل' });
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
@@ -1605,8 +1611,15 @@
     }
 
     async function loadPeriod() {
-        const res = await sb.rpc('staff_period_list', { p_period: periodNowClient() });
-        state.periodRows = (!res.error && res.data) ? res.data : [];
+        if (isOwner()) {
+            const res = await sb.rpc('staff_period_list', { p_period: periodNowClient() });
+            state.periodRows = (!res.error && res.data) ? res.data : [];
+            return;
+        }
+        const res = await sb.rpc('staff_fee_status');
+        state.periodRows = (!res.error && res.data) ? res.data.map(function (r) {
+            return { student_id: r.student_id, name: r.name, grade: r.grade, branch: r.branch, days: r.days, slot_time: r.slot_time, amount: null, status: r.status, collected_by: r.collected_by };
+        }) : [];
     }
 
     function viewCollection() {
@@ -1624,10 +1637,10 @@
                 '<button class="btn btn--sm' + (state.periodOnlyUnpaid ? '' : ' btn--ghost') + '" data-act="period-unpaid" type="button">اللي ما دفعش (' + unpaid.length + ')</button>' +
                 '<button class="btn btn--sm' + (state.periodOnlyUnpaid ? ' btn--ghost' : '') + '" data-act="period-all" type="button">الكل (' + all.length + ')</button>' +
             '</div>' +
-            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>#</th><th>الاسم</th><th>المقر</th><th>الأيام</th><th>الميعاد</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>' +
+            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>#</th><th>الاسم</th><th>المقر</th><th>الأيام</th><th>الميعاد</th>' + (isOwner() ? '<th>المبلغ</th>' : '') + '<th>حصّلها</th><th>الحالة</th></tr></thead><tbody>' +
                 rows.map(function (r, i) {
                     const paid = r.status === 'مدفوع';
-                    return '<tr' + (paid ? ' style="background:rgba(34,160,90,.18)"' : '') + '><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(placeLabel(r.branch)) + '</td><td>' + esc(r.days || '') + '</td><td>' + fmtTime(r.slot_time) + '</td><td dir="ltr">' + money(r.amount) + '</td>' +
+                    return '<tr' + (paid ? ' style="background:rgba(34,160,90,.18)"' : '') + '><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + esc(placeLabel(r.branch)) + '</td><td>' + esc(r.days || '') + '</td><td>' + fmtTime(r.slot_time) + '</td>' + (isOwner() ? '<td dir="ltr">' + money(r.amount) + '</td>' : '') + '<td>' + (r.collected_by ? esc(r.collected_by) : '—') + '</td>' +
                         '<td><button class="btn btn--ghost btn--sm" type="button" data-pay-period="' + esc(r.student_id) + '"><span class="pill ' + (paid ? 'pill--ok' : 'pill--late') + '">' + (paid ? 'مدفوع ✓' : 'لم يدفع') + '</span></button></td></tr>';
                 }).join('') + '</tbody></table></div>' : '<div class="empty">مفيش طلاب في القايمة.</div>');
     }
@@ -2101,12 +2114,13 @@
             (state.feeGrade ? detail : '<h3 class="sub">الصفوف</h3>' + gradeCards) +
             ratesCard +
             '<h3 class="sub" style="margin-top:18px">سجل الطلاب</h3>' + filterBar() +
-            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>اللي كتبه</th><th>الفعلي</th><th>الحالة</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
+            (list.length ? '<div class="tablewrap"><table><thead><tr><th>الطالب</th><th>اللي كتبه</th><th>الفعلي</th><th>الحالة</th><th>حصّلها</th><th>تاريخ الدفع</th><th></th></tr></thead><tbody>' +
                 list.map(function (s) {
                     return '<tr><td><b>' + esc(s.name) + '</b><div class="meta">' + esc(whereLabel(s.grade, s.branch)) + '</div></td>' +
                         '<td>' + money(s.fees_amount) + '</td>' +
                         '<td>' + (rateFor(s) != null ? (Number(rateFor(s)) === 0 ? '<span class="meta">بلا مصروفات</span>' : '<b>' + money(rateFor(s)) + '</b>') : '<span class="meta">—</span>') + '</td>' +
                         '<td><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + esc(s.fees_status || '—') + '</span></td>' +
+                        '<td>' + (state.feeCollectors && state.feeCollectors[s.id] ? esc(state.feeCollectors[s.id]) : '—') + '</td>' +
                         '<td>' + fmtDate(s.fees_paid_on) + '</td>' +
                         '<td class="actions">' + (can('register')
                             ? (s.fees_status === 'مدفوع'
@@ -3205,7 +3219,7 @@
                 const r0 = (state.periodRows || []).find(function (x) { return x.student_id === id; });
                 const next = (r0 && r0.status === 'مدفوع') ? 'متأخر' : 'مدفوع';
                 btn.disabled = true;
-                const r = await sb.rpc('staff_set_period_payment', { p_student_id: id, p_period: periodNowClient(), p_status: next });
+                const r = await sb.rpc('staff_mark_payment', { p_student_id: id, p_period: periodNowClient(), p_status: next });
                 if (r.error) { btn.disabled = false; alert(errText(r.error)); return; }
                 flash('ok', next === 'مدفوع' ? 'اتعلم «مدفوع» لشهر ' + periodNowClient() : 'اتعلم «لم يدفع».');
                 loadView();
