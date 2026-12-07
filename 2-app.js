@@ -78,6 +78,7 @@
         linkTo: '',
         linkFromParts: { d: '', m: '', y: '' },
         linkToParts: { d: '', m: '', y: '' },
+        files: [],
     };
 
     /* ---------------- helpers ---------------- */
@@ -1371,6 +1372,7 @@
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
         if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
         if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
+        if (isOwner()) items.push({ id: 'files', label: 'ملفاتي' });
         if (isOwner()) items.push({ id: 'linklog', label: 'محاولات الربط' });
         if (isOwner()) items.push({ id: 'account', label: 'تغيير الباسورد' });
         return items;
@@ -1413,6 +1415,7 @@
             if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'supervisors') { await fetchStaffList(); }
             if (state.view === 'linklog') { await fetchStudents(); await fetchLinkAttempts(); }
+            if (state.view === 'files') { await fetchFiles(); }
         } catch (error) {
             box.innerHTML = '<div class="msg msg--err">' + esc(errText(error)) + '</div>';
             return;
@@ -1421,10 +1424,11 @@
         const views = {
             home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
             fees: viewFees, collection: viewCollection, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
-            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog,
+            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog, files: viewFiles,
         };
         if (state.view === 'cards') { setTimeout(paintCards, 30); }
         if (state.view === 'linklog') { setTimeout(bindLinkLog, 30); }
+        if (state.view === 'files') { setTimeout(bindFiles, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
         box.innerHTML = flashHtml + views[state.view]();
         bind();
@@ -2186,6 +2190,186 @@
                         '</div>') +
                     '</div>';
             }).join('') : '<div class="empty">مفيش مشرفين غيرك.</div>');
+    }
+
+    /* ---------------- ملفاتي (المالك فقط) ---------------- */
+
+    const FILES_BUCKET = 'files';
+    const FILES_MAX = 50 * 1024 * 1024;
+    const FILES_VIDEO_MAX = 25 * 1024 * 1024;
+    const FILES_QUOTA = 1024 * 1024 * 1024;
+
+    function fileSizeText(n) {
+        const b = Number(n) || 0;
+        if (b < 1024) return b + ' بايت';
+        if (b < 1024 * 1024) return (b / 1024).toFixed(0) + ' كيلو';
+        if (b < FILES_QUOTA) return (b / (1024 * 1024)).toFixed(1) + ' ميجا';
+        return (b / FILES_QUOTA).toFixed(2) + ' جيجا';
+    }
+
+    function fileExt(name) {
+        const m = /\.([a-zA-Z0-9]{1,8})$/.exec(String(name || ''));
+        return m ? m[1].toLowerCase() : '';
+    }
+
+    function fileKind(mime, name) {
+        const m = String(mime || '');
+        if (m.indexOf('video/') === 0) return 'فيديو';
+        if (m === 'application/pdf') return 'PDF';
+        if (m.indexOf('image/') === 0) return 'صورة';
+        const e = fileExt(name);
+        if (['mp4', 'mov', 'webm', 'm4v'].indexOf(e) > -1) return 'فيديو';
+        if (e === 'pdf') return 'PDF';
+        if (['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'gif'].indexOf(e) > -1) return 'صورة';
+        return 'ملف';
+    }
+
+    async function fetchFiles() {
+        const res = await sb.from('files').select('id, name, path, mime, size_bytes, created_at').order('created_at', { ascending: false });
+        if (res.error) throw res.error;
+        state.files = res.data || [];
+    }
+
+    function viewFiles() {
+        const rows = state.files || [];
+        let used = 0;
+        rows.forEach(function (f) { used += Number(f.size_bytes) || 0; });
+        const pct = Math.min(100, Math.round((used / FILES_QUOTA) * 1000) / 10);
+        return '<h2 class="title">ملفاتي</h2>' +
+            '<div class="card">' +
+                '<div class="meta">مستخدم ' + fileSizeText(used) + ' من ١ جيجا' + (rows.length ? ' — ' + rows.length + ' ملف' : '') + '</div>' +
+                '<div style="height:10px;border-radius:8px;background:rgba(255,255,255,.12);margin-top:8px;overflow:hidden">' +
+                    '<div style="height:100%;width:' + pct + '%;background:var(--gold)"></div>' +
+                '</div>' +
+                '<div class="row" style="margin-top:12px;align-items:center">' +
+                    '<label class="btn btn--sm" style="display:inline-block;margin:0">ارفع ملف<input type="file" id="files-input" style="display:none"></label>' +
+                    '<span class="meta">PDF أو صورة لحد ٥٠ ميجا · فيديو لحد ٢٥ ميجا</span>' +
+                '</div>' +
+                '<div id="files-progress" class="meta" style="margin-top:8px"></div>' +
+            '</div>' +
+            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>الاسم</th><th>النوع</th><th>الحجم</th><th>تاريخ الرفع</th><th></th></tr></thead><tbody>' +
+                rows.map(function (f) {
+                    return '<tr><td><b>' + esc(f.name) + '</b></td>' +
+                        '<td>' + esc(fileKind(f.mime, f.name)) + '</td>' +
+                        '<td>' + esc(fileSizeText(f.size_bytes)) + '</td>' +
+                        '<td>' + esc(fmtStamp(f.created_at)) + '</td>' +
+                        '<td class="actions">' +
+                            '<button class="btn btn--ghost btn--sm" data-file-open="' + esc(f.id) + '">تحميل</button> ' +
+                            '<button class="btn btn--ghost btn--sm" data-file-rename="' + esc(f.id) + '">تسمية</button> ' +
+                            '<button class="btn btn--danger btn--sm" data-file-del="' + esc(f.id) + '">حذف</button>' +
+                        '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">مفيش ملفات لسه. اضغط «ارفع ملف» واختار ملف من جهازك.</div>');
+    }
+
+    async function uploadFile(file) {
+        if (!file) return;
+        const kind = fileKind(file.type, file.name);
+        const cap = kind === 'فيديو' ? FILES_VIDEO_MAX : FILES_MAX;
+        if (file.size > cap) {
+            flash('err', 'الملف أكبر من الحد — ' + kind + ' لحد ' + fileSizeText(cap) + '.');
+            await loadView();
+            return;
+        }
+        const prog = document.getElementById('files-progress');
+        if (prog) prog.textContent = 'جارٍ رفع «' + file.name + '»…';
+        const ext = fileExt(file.name);
+        const path = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + (ext ? '.' + ext : '');
+        const up = await sb.storage.from(FILES_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+        if (up.error) {
+            flash('err', 'الرفع فشل: ' + (up.error.message || ''));
+            await loadView();
+            return;
+        }
+        const ins = await sb.from('files').insert({
+            name: file.name,
+            path: path,
+            mime: file.type || '',
+            size_bytes: file.size,
+            uploaded_by: (state.session && state.session.user ? state.session.user.id : null)
+        });
+        if (ins.error) {
+            await sb.storage.from(FILES_BUCKET).remove([path]);
+            flash('err', 'حصلت مشكلة في تسجيل الملف: ' + (ins.error.message || ''));
+            await loadView();
+            return;
+        }
+        flash('ok', 'الملف اترفع: ' + file.name);
+        await loadView();
+    }
+
+    async function openFileById(id) {
+        const f = (state.files || []).find(function (x) { return x.id === id; });
+        if (!f) return;
+        const res = await sb.storage.from(FILES_BUCKET).createSignedUrl(f.path, 300);
+        if (res.error || !res.data || !res.data.signedUrl) {
+            flash('err', 'مش قادر أعمل رابط مؤقت للملف.');
+            await loadView();
+            return;
+        }
+        window.open(res.data.signedUrl, '_blank', 'noopener');
+    }
+
+    async function deleteFileById(id) {
+        const f = (state.files || []).find(function (x) { return x.id === id; });
+        if (!f) return;
+        if (!window.confirm('تحذف «' + f.name + '» نهائيًا؟')) return;
+        const rm = await sb.storage.from(FILES_BUCKET).remove([f.path]);
+        if (rm.error) {
+            flash('err', 'مش قادر أمسح الملف من التخزين: ' + (rm.error.message || ''));
+            await loadView();
+            return;
+        }
+        const del = await sb.from('files').delete().eq('id', id);
+        if (del.error) {
+            flash('err', 'مش قادر أمسح السجل: ' + (del.error.message || ''));
+            await loadView();
+            return;
+        }
+        flash('ok', 'الملف اتمسح.');
+        await loadView();
+    }
+
+    function openRenameModal(id) {
+        const f = (state.files || []).find(function (x) { return x.id === id; });
+        if (!f) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal"><h3>تغيير اسم الملف</h3>' +
+            '<form id="rform"><div class="field"><label>الاسم</label><input type="text" name="name" value="' + esc(f.name) + '" required></div>' +
+            '<div class="actions"><button class="btn" type="submit">حفظ</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div>' +
+            '</form></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+        wrap.querySelector('#rform').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const nm = String(new FormData(ev.target).get('name') || '').trim();
+            if (!nm) return;
+            const res = await sb.from('files').update({ name: nm }).eq('id', id);
+            if (res.error) { window.alert(errText(res.error)); return; }
+            wrap.remove();
+            flash('ok', 'الاسم اتغير.');
+            await loadView();
+        });
+    }
+
+    function bindFiles() {
+        const inp = document.getElementById('files-input');
+        if (inp) inp.addEventListener('change', function () {
+            const f = inp.files && inp.files[0];
+            if (f) uploadFile(f);
+        });
+        app.querySelectorAll('[data-file-open]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openFileById(btn.getAttribute('data-file-open')); });
+        });
+        app.querySelectorAll('[data-file-rename]').forEach(function (btn) {
+            btn.addEventListener('click', function () { openRenameModal(btn.getAttribute('data-file-rename')); });
+        });
+        app.querySelectorAll('[data-file-del]').forEach(function (btn) {
+            btn.addEventListener('click', function () { deleteFileById(btn.getAttribute('data-file-del')); });
+        });
     }
 
     /* ---------------- محاولات الربط (المالك فقط) ---------------- */
