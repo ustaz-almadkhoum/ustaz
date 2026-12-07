@@ -2250,10 +2250,7 @@
     }
 
     async function fetchLinkAttempts() {
-        const res = await sb.from('link_attempts')
-            .select('id, created_at, status, code_tail, user_agent, student_id, user_id')
-            .order('created_at', { ascending: false })
-            .limit(500);
+        const res = await sb.rpc('link_attempts_list', { p_limit: 500 });
         if (res.error) throw res.error;
         state.linkAttempts = res.data || [];
     }
@@ -2328,13 +2325,13 @@
                 '<div class="field" style="flex:1 1 250px;margin-bottom:0"><label>إلى</label>' + linkDateSelects('to', state.linkToParts) + '</div>' +
                 '<button class="btn btn--ghost btn--sm" data-act="link-clear">مسح الفلتر</button>' +
             '</div>' +
-            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>الوقت</th><th>الطالب</th><th>النتيجة</th><th>آخر ٤ حروف</th><th>المتصفح</th></tr></thead><tbody>' +
+            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>الوقت</th><th>الطالب</th><th>النتيجة</th><th>بصمة الكود</th><th>المتصفح</th></tr></thead><tbody>' +
                 rows.map(function (r) {
                     const ok = r.status === 'ok';
                     return '<tr><td>' + esc(fmtStamp(r.created_at)) + '</td>' +
                         '<td>' + esc(nameById[r.student_id] || (r.student_id ? 'طالب محذوف' : '—')) + '</td>' +
                         '<td><span class="pill ' + (ok ? 'pill--ok' : 'pill--late') + '">' + esc(linkStatusLabel(r.status)) + '</span></td>' +
-                        '<td dir="ltr">' + esc(r.code_tail || '—') + '</td>' +
+                        '<td dir="ltr">' + esc(r.code_hash || '—') + '</td>' +
                         '<td>' + esc(uaShort(r.user_agent)) + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">مفيش محاولات مطابقة للفلتر.</div>') +
