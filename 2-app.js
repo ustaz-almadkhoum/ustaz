@@ -72,6 +72,10 @@
         periodOnlyUnpaid: true,
         busy: false,
         flash: null,
+        linkAttempts: [],
+        linkOnlyFailed: false,
+        linkFrom: '',
+        linkTo: '',
     };
 
     /* ---------------- helpers ---------------- */
@@ -1365,6 +1369,7 @@
         if (can('view') || can('register')) items.push({ id: 'cards', label: 'كروت QR' });
         if (can('register')) items.push({ id: 'scan', label: 'مسح الحضور' });
         if (isOwner()) items.push({ id: 'supervisors', label: 'المشرفون' });
+        if (isOwner()) items.push({ id: 'linklog', label: 'محاولات الربط' });
         if (isOwner()) items.push({ id: 'account', label: 'تغيير الباسورد' });
         return items;
     }
@@ -1405,6 +1410,7 @@
             if (state.view === 'cards') { await fetchStudents(); await loadLinkCodes(); }
             if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'supervisors') { await fetchStaffList(); }
+            if (state.view === 'linklog') { await fetchStudents(); await fetchLinkAttempts(); }
         } catch (error) {
             box.innerHTML = '<div class="msg msg--err">' + esc(errText(error)) + '</div>';
             return;
@@ -1413,9 +1419,10 @@
         const views = {
             home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
             fees: viewFees, collection: viewCollection, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
-            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent,
+            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog,
         };
         if (state.view === 'cards') { setTimeout(paintCards, 30); }
+        if (state.view === 'linklog') { setTimeout(bindLinkLog, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
         box.innerHTML = flashHtml + views[state.view]();
         bind();
@@ -2177,6 +2184,142 @@
                         '</div>') +
                     '</div>';
             }).join('') : '<div class="empty">مفيش مشرفين غيرك.</div>');
+    }
+
+    /* ---------------- محاولات الربط (المالك فقط) ---------------- */
+
+    const LINK_STATUS_LABEL = {
+        ok: 'نجح',
+        wrong_code: 'كود غلط',
+        card_used: 'كارت مستخدم',
+        account_linked: 'الحساب مربوط بطالب تاني',
+        other_account: 'الكارت لحساب تاني',
+        need_code: 'كود ناقص',
+        stale_card: 'كارت قديم',
+        not_found: 'كود مش بتاع طالب',
+        bad_format: 'كود مش مقروء',
+        legacy_failed: 'فشل — النظام القديم'
+    };
+
+    function linkStatusLabel(s) { return LINK_STATUS_LABEL[s] || String(s || '—'); }
+
+    function cairoDayKey(value) {
+        try { return new Date(value).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
+        catch (e) { return String(value || '').slice(0, 10); }
+    }
+
+    function uaShort(ua) {
+        const s = String(ua || '');
+        if (!s) return '—';
+        let os = '';
+        if (/Android/i.test(s)) os = 'أندرويد';
+        else if (/iPhone|iPad|iPod/i.test(s)) os = 'آيفون';
+        else if (/Windows/i.test(s)) os = 'ويندوز';
+        else if (/Mac OS X|Macintosh/i.test(s)) os = 'ماك';
+        else if (/Linux/i.test(s)) os = 'لينكس';
+        let br = '';
+        if (/Edg\//i.test(s)) br = 'Edge';
+        else if (/OPR\//i.test(s)) br = 'Opera';
+        else if (/Firefox\//i.test(s)) br = 'Firefox';
+        else if (/Chrome\//i.test(s)) br = 'Chrome';
+        else if (/Safari\//i.test(s)) br = 'Safari';
+        if (br && os) return br + ' · ' + os;
+        return br || os || s.slice(0, 24);
+    }
+
+    function linkDaysBack(n) {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            try { out.push(cairoDayKey(new Date(Date.now() - i * 86400000).toISOString())); } catch (e) { /* skip */ }
+        }
+        return out;
+    }
+
+    function linkFilteredRows() {
+        const from = state.linkFrom || '';
+        const to = state.linkTo || '';
+        return (state.linkAttempts || []).filter(function (r) {
+            if (state.linkOnlyFailed && r.status === 'ok') return false;
+            const day = cairoDayKey(r.created_at);
+            if (from && day < from) return false;
+            if (to && day > to) return false;
+            return true;
+        });
+    }
+
+    async function fetchLinkAttempts() {
+        const res = await sb.from('link_attempts')
+            .select('id, created_at, status, code_tail, user_agent, student_id, user_id')
+            .order('created_at', { ascending: false })
+            .limit(500);
+        if (res.error) throw res.error;
+        state.linkAttempts = res.data || [];
+    }
+
+    function viewLinkLog() {
+        const all = state.linkAttempts || [];
+        const days7 = linkDaysBack(7);
+        const today = days7[0];
+        const todayRows = all.filter(function (r) { return cairoDayKey(r.created_at) === today; });
+        const weekRows = all.filter(function (r) { return days7.indexOf(cairoDayKey(r.created_at)) >= 0; });
+        const okWeek = weekRows.filter(function (r) { return r.status === 'ok'; }).length;
+        const failWeek = weekRows.length - okWeek;
+        const counts = {};
+        weekRows.forEach(function (r) {
+            if (r.status === 'ok') return;
+            counts[r.status] = (counts[r.status] || 0) + 1;
+        });
+        let topStatus = '', topCount = 0;
+        Object.keys(counts).forEach(function (k) { if (counts[k] > topCount) { topCount = counts[k]; topStatus = k; } });
+
+        const rows = linkFilteredRows();
+        const nameById = {};
+        (state.students || []).forEach(function (s) { nameById[s.id] = s.name; });
+
+        return '<h2 class="title">محاولات الربط</h2>' +
+            '<div class="grid2">' +
+                '<div class="card"><h4>النهاردة</h4><div class="meta">' + todayRows.length + ' محاولة</div></div>' +
+                '<div class="card"><h4>آخر ٧ أيام</h4><div class="meta">' + weekRows.length + ' محاولة — نجحت ' + okWeek + ' · فشلت ' + failWeek + '</div></div>' +
+            '</div>' +
+            (topCount ? '<div class="msg msg--info">أكتر خطأ متكرر في آخر ٧ أيام: <b>' + esc(linkStatusLabel(topStatus)) + '</b> — ' + topCount + ' مرة من ' + failWeek + ' محاولة فاشلة.</div>' : '') +
+            '<div class="row" style="margin:12px 0;flex-wrap:wrap;gap:8px">' +
+                '<button class="btn btn--sm' + (state.linkOnlyFailed ? ' btn--ghost' : '') + '" data-act="link-filter" data-failed="0">الكل</button>' +
+                '<button class="btn btn--sm' + (state.linkOnlyFailed ? '' : ' btn--ghost') + '" data-act="link-filter" data-failed="1">فاشلة بس</button>' +
+                '<label class="meta">من <input type="date" data-link-from value="' + esc(state.linkFrom) + '"></label>' +
+                '<label class="meta">إلى <input type="date" data-link-to value="' + esc(state.linkTo) + '"></label>' +
+                '<button class="btn btn--ghost btn--sm" data-act="link-clear">مسح الفلتر</button>' +
+            '</div>' +
+            (rows.length ? '<div class="tablewrap"><table><thead><tr><th>الوقت</th><th>الطالب</th><th>النتيجة</th><th>آخر ٤ حروف</th><th>المتصفح</th></tr></thead><tbody>' +
+                rows.map(function (r) {
+                    const ok = r.status === 'ok';
+                    return '<tr><td>' + esc(fmtStamp(r.created_at)) + '</td>' +
+                        '<td>' + esc(nameById[r.student_id] || (r.student_id ? 'طالب محذوف' : '—')) + '</td>' +
+                        '<td><span class="pill ' + (ok ? 'pill--ok' : 'pill--late') + '">' + esc(linkStatusLabel(r.status)) + '</span></td>' +
+                        '<td dir="ltr">' + esc(r.code_tail || '—') + '</td>' +
+                        '<td>' + esc(uaShort(r.user_agent)) + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty">مفيش محاولات مطابقة للفلتر.</div>') +
+            (all.length >= 500 ? '<div class="meta">بيظهر آخر ٥٠٠ محاولة.</div>' : '');
+    }
+
+    function bindLinkLog() {
+        app.querySelectorAll('[data-act="link-filter"]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                state.linkOnlyFailed = btn.getAttribute('data-failed') === '1';
+                loadView();
+            });
+        });
+        const clr = app.querySelector('[data-act="link-clear"]');
+        if (clr) clr.addEventListener('click', function () {
+            state.linkOnlyFailed = false;
+            state.linkFrom = '';
+            state.linkTo = '';
+            loadView();
+        });
+        const fromEl = app.querySelector('[data-link-from]');
+        if (fromEl) fromEl.addEventListener('change', function () { state.linkFrom = fromEl.value || ''; loadView(); });
+        const toEl = app.querySelector('[data-link-to]');
+        if (toEl) toEl.addEventListener('change', function () { state.linkTo = toEl.value || ''; loadView(); });
     }
 
     /* ---------------- student modal ---------------- */
