@@ -237,6 +237,7 @@
         if (status === 'need_code') return 'الكارت ده محتاج الكود اللي معاه. امسح الـQR من الكارت نفسه، أو اطلب من الأستاذ يبعتلك الكود كامل.';
         if (status === 'wrong_code') return 'الكود مش مطابق للكارت. راجع آخر جزء في الكود، أو امسح الـQR بالكاميرا.';
         if (status === 'stale_card') return 'الكارت ده قديم ومفيهوش كود. اطلب من الأستاذ يبعتلك الكود أو يطبع كارت جديد.';
+        if (status === 'too_many') return 'حاولت كتير أوي. استنى شوية (ساعة تقريبًا) وجرّب تاني، أو كلّم الأستاذ.';
         return 'مش عرفنا نربط الكارت. اتأكد من الكود أو كلّم الأستاذ.';
     }
 
@@ -843,6 +844,32 @@
         });
     }
 
+    function normalizeLinkCode(v) {
+        let t = String(v == null ? '' : v);
+        t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+        t = t.replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+        t = t.replace(/[\u0640\u200B-\u200F\u00A0\uFEFF]/g, '');
+        t = t.replace(/\uFF5C/g, '|');
+        t = t.replace(/\s*\|\s*/g, '|');
+        t = t.replace(/\|{2,}/g, '|');
+        t = t.replace(/غ\s*ي\s*ث/g, 'ghaith');
+        t = t.replace(/غيث/g, 'ghaith');
+        if (/^ustaz/i.test(t)) return 'USTAZ' + t.slice(5).replace(/\s+/g, '').toLowerCase();
+        return t.replace(/[\s\u2010-\u2015_\u2212]+/g, '').toLowerCase();
+    }
+    function isBareCardCode(t) {
+        return /^ghaith[0-9]{6}$/.test(t) || /^[0-9a-f]{6,8}$/.test(t);
+    }
+    function linkCodeProblem(t) {
+        const parts = String(t || '').split('|');
+        if (parts.length < 2 || parts[0] !== 'USTAZ') return 'الكود لازم يبدأ بـ USTAZ| — انسخه كامل من رسالة الأستاذ.';
+        const id = String(parts[1] || '').trim();
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return 'الكود ناقص — انسخه كامل من رسالة الأستاذ من غير ما تختصر.';
+        if (parts.length < 3 || !String(parts[2] || '').trim()) return 'الكود ناقص — فيه جزء تاني بعد الجزء الطويل، انسخ الرسالة كاملة.';
+        if (parts.length > 3) return 'الكود فيه حاجات زيادة — انسخ الرسالة كاملة من غير أي إضافة.';
+        return '';
+    }
+
     function renderClaim() {
         const name = (state.session.user.user_metadata && state.session.user.user_metadata.full_name) || '';
         app.innerHTML = '<div class="login">' + drawFlash() +
@@ -852,7 +879,8 @@
             '<video id="claim-video" playsinline muted style="display:none;width:100%;border-radius:12px;background:#000;margin-top:10px"></video>' +
             '<div id="claim-status" class="msg msg--info" style="margin-top:10px">دوس «امسح الـQR بالكاميرا» وقرّب الكاميرا من الـQR اللي على كارتك، وهنربط حسابك لوحدنا. أو ارفع صورة الكارت:</div>' +
             '<label class="btn btn--ghost btn--full" style="text-align:center;cursor:pointer;margin-top:6px">اختار صورة الكارت من جهازك<input type="file" id="claim-file" accept="image/*" style="display:none"></label></div>' +
-            '<form id="claimform"><div class="field"><label>أو اكتب الكود (لو الأستاذ بعتهولك)</label><input type="text" name="code" dir="ltr" required placeholder="USTAZ|..."></div>' +
+            '<form id="claimform"><div class="field"><label>أو اكتب كود الكارت</label><input type="text" name="code" id="claim-code" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghaith482913" style="font-family:monospace;letter-spacing:1px">' +
+            '<div class="meta" style="margin-top:6px">اكتب الكود زي ghaith482913 — تقدر تكتب «غيث» بالعربي، وحروف كبيرة أو صغيرة، والمسافات والشرطات بنشيلها لوحدنا. الكروت القديمة (USTAZ|...) لسه شغالة.</div></div>' +
             '<button class="btn btn--full" type="submit">ربط الحساب</button></form>' +
             '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
         bind();
@@ -876,6 +904,19 @@
                 render();
             } catch (error) { stopClaimCam(); claimMsg('err', errText(error)); }
         }
+        async function doClaimByCode(code) {
+            const raw = String(code || '').trim();
+            try {
+                claimMsg('info', 'بندوّر على الكارت…');
+                const r = await sb.rpc('claim_student_by_code', { p_code: raw });
+                if (r.error) throw r.error;
+                const status = String(r.data || '');
+                if (status !== 'ok') { stopClaimCam(); claimMsg('err', claimReasonText(status)); return; }
+                stopClaimCam();
+                await loadStaff();
+                render();
+            } catch (error) { stopClaimCam(); claimMsg('err', errText(error)); }
+        }
         let claimStream = null, claimRAF = null, claimBusy = false;
         function claimMsg(kind, t) { const e = document.getElementById('claim-status'); if (e) { e.className = 'msg msg--' + kind; e.textContent = t; } }
         function stopClaimCam() {
@@ -884,9 +925,10 @@
         }
         function claimFromText(txt) {
             if (claimBusy) return;
-            if (String(txt).indexOf('USTAZ|') !== 0) { claimMsg('err', 'ده QR تاني مش بتاع كارت الطالب. جرّب كارتك.'); return; }
+            const t = normalizeLinkCode(txt);
+            if (!/^USTAZ\|/.test(t) && !isBareCardCode(t)) { claimMsg('err', 'ده QR تاني مش بتاع كارت الطالب. جرّب كارتك.'); return; }
             claimBusy = true; stopClaimCam(); claimMsg('info', 'تم قراءة الكارت… بنربط حسابك.');
-            doClaim(String(txt).trim());
+            if (/^USTAZ\|/.test(t)) doClaim(t); else doClaimByCode(t);
         }
         const camBtn = document.getElementById('claim-cam');
         if (camBtn) camBtn.addEventListener('click', async function () {
@@ -925,11 +967,31 @@
             img.onerror = function () { claimMsg('err', 'الصورة مش بتفتح. جرّب صورة تانية.'); };
             img.src = URL.createObjectURL(f);
         });
+        const claimCodeIn = document.getElementById('claim-code');
+        if (claimCodeIn) {
+            claimCodeIn.addEventListener('paste', function (ev) {
+                try {
+                    const txt = (ev.clipboardData || window.clipboardData).getData('text');
+                    if (txt) { ev.preventDefault(); claimCodeIn.value = normalizeLinkCode(txt); }
+                } catch (e) { }
+            });
+            claimCodeIn.addEventListener('blur', function () {
+                const clean = normalizeLinkCode(claimCodeIn.value);
+                if (clean !== claimCodeIn.value) claimCodeIn.value = clean;
+            });
+        }
         document.getElementById('claimform').addEventListener('submit', async function (ev) {
             ev.preventDefault();
-            const code = String(new FormData(ev.target).get('code') || '').trim();
-            if (!code) { claimMsg('err', 'اكتب الكود الأول.'); return; }
-            await doClaim(code);
+            const clean = normalizeLinkCode(new FormData(ev.target).get('code'));
+            if (!clean) { claimMsg('err', 'اكتب الكود الأول.'); return; }
+            if (/^USTAZ\|/.test(clean)) {
+                const problem = linkCodeProblem(clean);
+                if (problem) { claimMsg('err', problem); return; }
+                await doClaim(clean);
+                return;
+            }
+            if (isBareCardCode(clean)) { await doClaimByCode(clean); return; }
+            claimMsg('err', 'الكود مش مفهوم. اكتبه زي ghaith482913، أو الصق رسالة الأستاذ كاملة.');
         });
     }
 
@@ -3432,7 +3494,8 @@
         let qr = null;
         try {
             qr = window.qrcode(0, 'H');
-            qr.addData('USTAZ|' + student.id + (student.link_code ? '|' + student.link_code : ''));
+            const _lc = String(student.link_code || '');
+            qr.addData(_lc.indexOf('ghaith') === 0 ? _lc : ('USTAZ|' + student.id + (_lc ? '|' + _lc : '')));
             qr.make();
         } catch (error) {
             return 'مش قادر أولّد الكود';
@@ -3638,7 +3701,9 @@
         if (!s) return;
         const num = waPhone(s.student_phone || s.parent_phone);
         if (!num) { flash('err', 'مفيش رقم موبايل مسجل للطالب ده. سجّل رقمه الأول من تاب الطلاب.'); render(); return; }
-        const body = 'أهلًا ' + (s.name || '') + '\nده كود كارتك لربط حسابك على منصة الأستاذ محمد المدخوم. انسخه والصقه في خانة «كود الكارت»:\nUSTAZ|' + s.id + (s.link_code ? '|' + s.link_code : '');
+        const _lc2 = String(s.link_code || '');
+        const _shown = _lc2.indexOf('ghaith') === 0 ? _lc2 : ('USTAZ|' + s.id + (_lc2 ? '|' + _lc2 : ''));
+        const body = 'أهلًا ' + (s.name || '') + '\nده كود كارتك لربط حسابك على منصة الأستاذ محمد المدخوم. اكتبه في خانة «كود الكارت»:\n' + _shown;
         window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(body), '_blank', 'noopener');
         flash('info', 'واتساب فتح على محادثة الطالب والكود في الرسالة — دوس إرسال.');
         render();
