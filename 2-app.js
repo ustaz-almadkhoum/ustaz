@@ -852,13 +852,13 @@
         t = t.replace(/\uFF5C/g, '|');
         t = t.replace(/\s*\|\s*/g, '|');
         t = t.replace(/\|{2,}/g, '|');
-        t = t.replace(/غ\s*ي\s*ث/g, 'ghaith');
-        t = t.replace(/غيث/g, 'ghaith');
+        t = t.replace(/غ\s*ي\s*ث/g, 'غيث');
+        t = t.replace(/ghaith/gi, 'غيث');
         if (/^ustaz/i.test(t)) return 'USTAZ' + t.slice(5).replace(/\s+/g, '').toLowerCase();
-        return t.replace(/[\s\u2010-\u2015_\u2212]+/g, '').toLowerCase();
+        return t.replace(/[-\s\u2010-\u2015_\u2212]+/g, '').toLowerCase();
     }
     function isBareCardCode(t) {
-        return /^ghaith[0-9]{6}$/.test(t) || /^[0-9a-f]{6,8}$/.test(t);
+        return /^غيث[0-9]{6}$/.test(t) || /^[0-9a-f]{6,8}$/.test(t);
     }
     function linkCodeProblem(t) {
         const parts = String(t || '').split('|');
@@ -879,8 +879,8 @@
             '<video id="claim-video" playsinline muted style="display:none;width:100%;border-radius:12px;background:#000;margin-top:10px"></video>' +
             '<div id="claim-status" class="msg msg--info" style="margin-top:10px">دوس «امسح الـQR بالكاميرا» وقرّب الكاميرا من الـQR اللي على كارتك، وهنربط حسابك لوحدنا. أو ارفع صورة الكارت:</div>' +
             '<label class="btn btn--ghost btn--full" style="text-align:center;cursor:pointer;margin-top:6px">اختار صورة الكارت من جهازك<input type="file" id="claim-file" accept="image/*" style="display:none"></label></div>' +
-            '<form id="claimform"><div class="field"><label>أو اكتب كود الكارت</label><input type="text" name="code" id="claim-code" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghaith482913" style="font-family:monospace;letter-spacing:1px">' +
-            '<div class="meta" style="margin-top:6px">اكتب الكود زي ghaith482913 — تقدر تكتب «غيث» بالعربي، وحروف كبيرة أو صغيرة، والمسافات والشرطات بنشيلها لوحدنا. الكروت القديمة (USTAZ|...) لسه شغالة.</div></div>' +
+            '<form id="claimform"><div class="field"><label>أو اكتب كود الكارت</label><input type="text" name="code" id="claim-code" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="غيث482913" style="font-family:monospace;letter-spacing:1px">' +
+            '<div class="meta" style="margin-top:6px">اكتب الكود زي غيث482913 — وتقدر تكتب ghaith482913 بالإنجليزي أو بأرقام عربية، والمسافات والشرطات بنشيلها لوحدنا. الكروت القديمة (USTAZ|...) لسه شغالة.</div></div>' +
             '<button class="btn btn--full" type="submit">ربط الحساب</button></form>' +
             '<div style="text-align:center;margin-top:14px"><button class="linkbtn" data-act="logout">خروج</button></div></div>';
         bind();
@@ -3495,7 +3495,7 @@
         try {
             qr = window.qrcode(0, 'H');
             const _lc = String(student.link_code || '');
-            qr.addData(_lc.indexOf('ghaith') === 0 ? _lc : ('USTAZ|' + student.id + (_lc ? '|' + _lc : '')));
+            qr.addData((_lc.indexOf('غيث') === 0 || _lc.indexOf('ghaith') === 0) ? _lc : ('USTAZ|' + student.id + (_lc ? '|' + _lc : '')));
             qr.make();
         } catch (error) {
             return 'مش قادر أولّد الكود';
@@ -3702,7 +3702,7 @@
         const num = waPhone(s.student_phone || s.parent_phone);
         if (!num) { flash('err', 'مفيش رقم موبايل مسجل للطالب ده. سجّل رقمه الأول من تاب الطلاب.'); render(); return; }
         const _lc2 = String(s.link_code || '');
-        const _shown = _lc2.indexOf('ghaith') === 0 ? _lc2 : ('USTAZ|' + s.id + (_lc2 ? '|' + _lc2 : ''));
+        const _shown = (_lc2.indexOf('غيث') === 0 || _lc2.indexOf('ghaith') === 0) ? _lc2 : ('USTAZ|' + s.id + (_lc2 ? '|' + _lc2 : ''));
         const body = 'أهلًا ' + (s.name || '') + '\nده كود كارتك لربط حسابك على منصة الأستاذ محمد المدخوم. اكتبه في خانة «كود الكارت»:\n' + _shown;
         window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(body), '_blank', 'noopener');
         flash('info', 'واتساب فتح على محادثة الطالب والكود في الرسالة — دوس إرسال.');
