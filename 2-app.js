@@ -76,6 +76,8 @@
         linkOnlyFailed: false,
         linkFrom: '',
         linkTo: '',
+        linkFromParts: { d: '', m: '', y: '' },
+        linkToParts: { d: '', m: '', y: '' },
     };
 
     /* ---------------- helpers ---------------- */
@@ -2265,6 +2267,33 @@
         return num + ' محاولة';
     }
 
+    const LINK_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+    function linkDateSelects(which, parts) {
+        const p = parts || { d: '', m: '', y: '' };
+        const year = new Date().getFullYear();
+        let years = '';
+        for (let y = year; y >= year - 3; y--) {
+            years += '<option value="' + y + '"' + (String(p.y) === String(y) ? ' selected' : '') + '>' + y + '</option>';
+        }
+        let days = '';
+        for (let d = 1; d <= 31; d++) {
+            const v = ('0' + d).slice(-2);
+            days += '<option value="' + v + '"' + (p.d === v ? ' selected' : '') + '>' + d + '</option>';
+        }
+        let months = '';
+        LINK_MONTHS.forEach(function (name, i) {
+            const v = ('0' + (i + 1)).slice(-2);
+            months += '<option value="' + v + '"' + (p.m === v ? ' selected' : '') + '>' + name + '</option>';
+        });
+        const st = ' style="width:auto;flex:1 1 0;min-width:66px"';
+        return '<span style="display:flex;gap:6px">' +
+            '<select data-link-date="' + which + '" data-part="d"' + st + '><option value="">يوم</option>' + days + '</select>' +
+            '<select data-link-date="' + which + '" data-part="m"' + st + '><option value="">شهر</option>' + months + '</select>' +
+            '<select data-link-date="' + which + '" data-part="y"' + st + '><option value="">سنة</option>' + years + '</select>' +
+        '</span>';
+    }
+
     function viewLinkLog() {
         const all = state.linkAttempts || [];
         const days7 = linkDaysBack(7);
@@ -2295,8 +2324,8 @@
             '<div class="row" style="margin:12px 0;flex-wrap:wrap;gap:8px">' +
                 '<button class="btn btn--sm' + (state.linkOnlyFailed ? ' btn--ghost' : '') + '" data-act="link-filter" data-failed="0">الكل</button>' +
                 '<button class="btn btn--sm' + (state.linkOnlyFailed ? '' : ' btn--ghost') + '" data-act="link-filter" data-failed="1">فاشلة بس</button>' +
-                '<label class="meta">من <input type="date" data-link-from value="' + esc(state.linkFrom) + '"></label>' +
-                '<label class="meta">إلى <input type="date" data-link-to value="' + esc(state.linkTo) + '"></label>' +
+                '<div class="field" style="flex:1 1 250px;margin-bottom:0"><label>من</label>' + linkDateSelects('from', state.linkFromParts) + '</div>' +
+                '<div class="field" style="flex:1 1 250px;margin-bottom:0"><label>إلى</label>' + linkDateSelects('to', state.linkToParts) + '</div>' +
                 '<button class="btn btn--ghost btn--sm" data-act="link-clear">مسح الفلتر</button>' +
             '</div>' +
             (rows.length ? '<div class="tablewrap"><table><thead><tr><th>الوقت</th><th>الطالب</th><th>النتيجة</th><th>آخر ٤ حروف</th><th>المتصفح</th></tr></thead><tbody>' +
@@ -2324,12 +2353,24 @@
             state.linkOnlyFailed = false;
             state.linkFrom = '';
             state.linkTo = '';
+            state.linkFromParts = { d: '', m: '', y: '' };
+            state.linkToParts = { d: '', m: '', y: '' };
             loadView();
         });
-        const fromEl = app.querySelector('[data-link-from]');
-        if (fromEl) fromEl.addEventListener('change', function () { state.linkFrom = fromEl.value || ''; loadView(); });
-        const toEl = app.querySelector('[data-link-to]');
-        if (toEl) toEl.addEventListener('change', function () { state.linkTo = toEl.value || ''; loadView(); });
+        app.querySelectorAll('[data-link-date]').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+                const which = sel.getAttribute('data-link-date');
+                const box = sel.parentNode;
+                const parts = which === 'from' ? state.linkFromParts : state.linkToParts;
+                const read = function (p) { const el = box.querySelector('[data-part="' + p + '"]'); return el ? (el.value || '') : ''; };
+                parts.d = read('d');
+                parts.m = read('m');
+                parts.y = read('y');
+                const iso = (parts.d && parts.m && parts.y) ? (parts.y + '-' + parts.m + '-' + parts.d) : '';
+                if (which === 'from') state.linkFrom = iso; else state.linkTo = iso;
+                loadView();
+            });
+        });
     }
 
     /* ---------------- student modal ---------------- */
