@@ -1362,6 +1362,7 @@
 
     function navItems() {
         const items = [{ id: 'home', label: 'الرئيسية' }, { id: 'content', label: 'المحتوى' }];
+        if (isOwner()) items.push({ id: 'search', label: 'بحث' });
         if (can('view') || can('register')) items.push({ id: 'students', label: 'الطلاب' });
         if (can('view') || can('register')) items.push({ id: 'attendance', label: 'الحضور' });
         if (can('view') || can('register')) items.push({ id: 'grades', label: 'الدرجات' });
@@ -1415,6 +1416,7 @@
             if (state.view === 'scan') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'supervisors') { await fetchStaffList(); }
             if (state.view === 'linklog') { await fetchStudents(); await fetchLinkAttempts(); }
+            if (state.view === 'search') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'files') { await fetchFiles(); }
         } catch (error) {
             box.innerHTML = '<div class="msg msg--err">' + esc(errText(error)) + '</div>';
@@ -1424,10 +1426,11 @@
         const views = {
             home: viewHome, students: viewStudents, attendance: viewAttendance, grades: viewGrades,
             fees: viewFees, collection: viewCollection, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
-            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog, files: viewFiles,
+            cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog, files: viewFiles, search: viewSearch,
         };
         if (state.view === 'cards') { setTimeout(paintCards, 30); }
         if (state.view === 'linklog') { setTimeout(bindLinkLog, 30); }
+        if (state.view === 'search') { setTimeout(bindSearch, 30); }
         if (state.view === 'files') { setTimeout(bindFiles, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
         box.innerHTML = flashHtml + views[state.view]();
@@ -2734,6 +2737,153 @@
     }
 
     /* ---------------- events ---------------- */
+
+
+    /* ---------------- بحث (المالك فقط) ---------------- */
+
+    function arNorm(v) {
+        return String(v == null ? '' : v)
+            .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+            .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+            .replace(/[\u0649\u0626]/g, '\u064A')
+            .replace(/\u0624/g, '\u0648')
+            .replace(/\u0629/g, '\u0647')
+            .replace(/[\u200B-\u200F\u00AD]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+    }
+    function searchTokens(q) {
+        const n = arNorm(q);
+        return n ? n.split(' ') : [];
+    }
+    function searchHit(hay, toks) {
+        return toks.every(function (t) { return hay.indexOf(t) !== -1; });
+    }
+
+    function searchGroupList() {
+        const groups = {};
+        const src = (state.allStudents && state.allStudents.length ? state.allStudents : state.students) || [];
+        src.forEach(function (s) {
+            if (!s.days) return;
+            const k = [s.branch || '', s.days, s.slot_time || ''].join('|');
+            if (!groups[k]) groups[k] = { key: k, branch: s.branch || '', days: s.days, slot_time: s.slot_time || '', list: [] };
+            groups[k].list.push(s);
+        });
+        return Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+            return String(a.branch).localeCompare(String(b.branch), 'ar') ||
+                String(a.days).localeCompare(String(b.days), 'ar') ||
+                String(a.slot_time).localeCompare(String(b.slot_time));
+        });
+    }
+
+    function searchStudentsHit(q) {
+        const toks = searchTokens(q);
+        if (!toks.length) return [];
+        return allStudentsForList().filter(function (s) {
+            const hay = arNorm([s.name, s.student_phone, s.parent_phone].join(' '));
+            return searchHit(hay, toks);
+        }).slice(0, 30);
+    }
+
+    function searchGroupsHit(q) {
+        const toks = searchTokens(q);
+        if (!toks.length) return [];
+        return searchGroupList().filter(function (g) {
+            const hay = arNorm([placeLabel(g.branch) || 'بدون مقر', g.days, fmtTime(g.slot_time)].join(' '));
+            return searchHit(hay, toks);
+        }).slice(0, 20);
+    }
+
+    function searchRowHtml(attr, title, meta, extra) {
+        return '<div ' + attr + ' role="button" tabindex="0" style="cursor:pointer;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08)">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap">' +
+                '<b style="min-width:0;overflow-wrap:anywhere">' + title + '</b>' + (extra || '') +
+            '</div>' +
+            (meta ? '<div class="meta" style="margin-top:3px;overflow-wrap:anywhere">' + meta + '</div>' : '') +
+        '</div>';
+    }
+
+    function searchResultsHtml(q) {
+        const query = String(q == null ? '' : q).trim();
+        if (!query) return '<div class="empty">اكتب اسم الطالب أو المجموعة…</div>';
+        const st = searchStudentsHit(query);
+        const gr = searchGroupsHit(query);
+        if (!st.length && !gr.length) return '<div class="empty">مفيش نتيجة</div>';
+        let html = '<h3 class="sub">الطلاب (' + st.length + ')</h3>';
+        html += st.length
+            ? '<div class="card" style="padding:0">' + st.map(function (s) {
+                const pill = !isDataComplete(s) ? ' <span class="pill pill--late">لم يستكمل التسجيل</span>'
+                    : (isPendingStudent(s) ? ' <span class="pill pill--late">جديد — غير مفعّل</span>' : '');
+                const meta = [gradeLabel(s.grade), placeLabel(s.branch), (s.days ? (s.days + ' ' + fmtTime(s.slot_time)) : '')]
+                    .filter(Boolean).join(' — ');
+                return searchRowHtml('data-search-student="' + esc(s.id) + '"', esc(s.name), esc(meta), pill);
+            }).join('') + '</div>'
+            : '<div class="meta" style="margin:0 0 10px">مفيش طلاب بالاسم ده.</div>';
+        html += '<h3 class="sub">المجموعات (' + gr.length + ')</h3>';
+        html += gr.length
+            ? '<div class="card" style="padding:0">' + gr.map(function (g) {
+                const title = esc(g.days) + ' — ' + esc(fmtTime(g.slot_time));
+                const meta = esc(placeLabel(g.branch) || 'بدون مقر');
+                const extra = '<span class="pill">' + g.list.length + ' طالب</span>';
+                return searchRowHtml('data-search-group="' + esc(g.key) + '"', title, meta, extra);
+            }).join('') + '</div>'
+            : '<div class="meta" style="margin:0 0 10px">مفيش مجموعات بالاسم ده.</div>';
+        return html;
+    }
+
+    function viewSearch() {
+        return '<h2 class="title">بحث</h2>' +
+            '<div class="field"><label>دوّر بالاسم</label>' +
+                '<input type="search" id="search-q" autocomplete="off" enterkeyhint="search" placeholder="اسم الطالب أو المجموعة…" value="' + esc(state.searchQ || '') + '">' +
+            '</div>' +
+            '<div id="search-results">' + searchResultsHtml(state.searchQ || '') + '</div>';
+    }
+
+    function bindSearchRows(root) {
+        const box = root || document;
+        box.querySelectorAll('[data-search-student]').forEach(function (row) {
+            row.addEventListener('click', function () {
+                const s = findStudent(row.getAttribute('data-search-student'));
+                if (s) openStudentModal(s);
+            });
+        });
+        box.querySelectorAll('[data-search-group]').forEach(function (row) {
+            row.addEventListener('click', function () {
+                const k = row.getAttribute('data-search-group');
+                state.focusGroup = k;
+                state.openGroups = state.openGroups || {};
+                state.openGroups[k] = 1;
+                state.view = 'groups';
+                renderShell();
+                setTimeout(function () {
+                    const el = document.getElementById('grp-' + k);
+                    if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
+                }, 220);
+            });
+        });
+    }
+
+    function bindSearch() {
+        const inp = document.getElementById('search-q');
+        const box = document.getElementById('search-results');
+        if (!inp || !box) return;
+        let timer = null;
+        const paint = function () {
+            box.innerHTML = searchResultsHtml(inp.value);
+            bindSearchRows(box);
+        };
+        inp.addEventListener('input', function () {
+            state.searchQ = inp.value;
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(paint, 50);
+        });
+        inp.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') { if (timer) clearTimeout(timer); paint(); }
+        });
+        bindSearchRows(box);
+        if (!state.searchQ) { try { inp.focus(); } catch (e) {} }
+    }
 
     function bind() {
         app.querySelectorAll('[data-bulk]').forEach(function (box) {
