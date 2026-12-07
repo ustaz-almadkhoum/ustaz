@@ -1492,7 +1492,7 @@
             fees: viewFees, collection: viewCollection, groups: viewGroups, messages: viewMessages, supervisors: viewSupervisors,
             cards: viewCards, scan: viewScan, account: viewAccount, content: viewContent, linklog: viewLinkLog, files: viewFiles, search: viewSearch,
         };
-        if (state.view === 'cards') { setTimeout(paintCards, 30); bindCardsSearch(); }
+        if (state.view === 'cards') { setTimeout(function () { paintCards(); bindCardsSearch(); }, 30); }
         if (state.view === 'linklog') { setTimeout(bindLinkLog, 30); }
         if (state.view === 'search') { setTimeout(bindSearch, 30); }
         if (state.view === 'files') { setTimeout(bindFiles, 30); }
