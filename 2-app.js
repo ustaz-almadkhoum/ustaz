@@ -1481,12 +1481,55 @@
         });
     }
 
+    const ENTRY_CSS = '.entry .etab{display:flex;align-items:center;gap:12px;width:100%;text-align:right;background:rgba(255,255,255,.05);'
+        + 'border:1px solid rgba(212,175,55,.45);border-radius:16px;padding:14px 15px;margin:0 0 11px;color:#fdf8ef;cursor:pointer;font:inherit}'
+        + '.entry .etab--main{background:linear-gradient(135deg,#c8102e 0%,#8a0a1f 100%);border-color:#c8102e}'
+        + '.entry .etab .ic{flex:none;width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;'
+        + 'font-size:19px;font-weight:800;background:rgba(255,255,255,.14)}'
+        + '.entry .etab .tx{flex:1;min-width:0}'
+        + '.entry .etab .tx b{display:block;font-size:15px;margin-bottom:3px}'
+        + '.entry .etab .tx span{display:block;font-size:11.5px;line-height:1.65;color:#e6d6b0}'
+        + '.entry .etab--main .tx span{color:#ffe9ee}'
+        + '.entry .etab .ch{flex:none;color:#d4af37;font-size:20px}'
+        + '.entry .etab--main .ch{color:#fff}';
+
+    function renderEntry() {
+        const tabs = [
+            { r: 'student', m: 'login', main: 1, ic: 'د', t: 'تسجيل دخول الطالب', s: 'ادخل بإيميلك والباسورد' },
+            { r: 'staff', m: 'login', main: 0, ic: 'م', t: 'تسجيل دخول المشرف', s: 'للأستاذ والمشرفين' },
+            { r: 'student', m: 'signup', main: 0, ic: '+', t: 'تسجيل طالب جديد', s: 'بياناتك كاملة، وبعدها كود الكارت بيفعّل حسابك' },
+            { r: 'staff', m: 'signup', main: 0, ic: '+', t: 'تسجيل مشرف جديد', s: 'الحساب بيتفتح بعد موافقة الأستاذ' },
+        ];
+        app.innerHTML = '<div class="login entry">' + drawFlash() +
+            '<h1>منصة المتنبي في اللغة العربية</h1>' +
+            '<p class="lead">أ. محمد المدخوم</p>' +
+            themeRowHtml() +
+            '<style>' + ENTRY_CSS + '</style>' +
+            tabs.map(function (t) {
+                return '<button class="etab' + (t.main ? ' etab--main' : '') + '" type="button" data-enter="' + t.r + '" data-mode="' + t.m + '">' +
+                    '<span class="ic">' + t.ic + '</span>' +
+                    '<span class="tx"><b>' + t.t + '</b><span>' + t.s + '</span></span>' +
+                    '<span class="ch">\u2039</span></button>';
+            }).join('') +
+            '<div class="meta" style="text-align:center;margin-top:14px">مفيش أي بيانات بتظهر قبل تسجيل الدخول.</div>' +
+            '</div>';
+        bind();
+        app.querySelectorAll('[data-enter]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                state.loginRole = b.getAttribute('data-enter');
+                state.loginMode = b.getAttribute('data-mode') || 'login';
+                renderLogin();
+            });
+        });
+    }
+
     function renderLogin(mode) {
         if (mode === 'login' || mode === 'signup') state.loginMode = mode;
         if (mode === 'staff' || mode === 'student') { state.loginRole = mode; state.loginMode = 'login'; }
         if (!state.loginRole) { const q = new URLSearchParams(location.search).get('role'); if (q === 'student' || q === 'staff') state.loginRole = q; }
         const role = state.loginRole || null;
         const isSignup = state.loginMode === 'signup';
+        if (!role) { renderEntry(); return; }
         const flashHtml = drawFlash();
         const picker = '<div class="rolepick">' +
             '<button class="rolebtn' + (role === 'student' ? ' is-on' : '') + '" data-act="pick-role" data-role="student" type="button">تسجيل دخول طالب</button>' +
@@ -1659,7 +1702,12 @@
         if (state.view === 'files') { setTimeout(bindFiles, 30); }
         if (state.view === 'results') { setTimeout(bindResults, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
-        box.innerHTML = flashHtml + views[state.view]();
+        const others = navItems().filter(function (i) { return i.id !== state.view; });
+        const jump = others.length ? '<div class="card" style="margin-top:18px"><h3 class="sub" style="margin-top:0">الانتقال إلى</h3>' +
+            '<div class="row" style="flex-wrap:wrap;gap:8px">' + others.map(function (i) {
+                return '<button class="btn btn--ghost btn--sm" type="button" data-nav="' + i.id + '">' + i.label + '</button>';
+            }).join('') + '</div></div>' : '';
+        box.innerHTML = flashHtml + views[state.view]() + jump;
         bind();
         foot.textContent = 'منصة الأستاذ محمد المدخوم — البيانات محفوظة على السيرفر (Supabase)';
     }
