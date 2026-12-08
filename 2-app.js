@@ -3918,8 +3918,9 @@
         const path = 'cards/' + token + '.png';
         const res = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/png', upsert: false });
         if (res && res.error) throw res.error;
-        const pub = sb.storage.from('photos').getPublicUrl(path);
-        const url = pub && pub.data ? pub.data.publicUrl : '';
+        /* البكت بقى خاص: بنعمل رابط موقع مؤقت (7 أيام) بدل الرابط العام */
+        const sig = await sb.storage.from('photos').createSignedUrl(path, 604800);
+        const url = sig && sig.data ? sig.data.signedUrl : '';
         if (!url) throw new Error('no url');
         return url;
     }
@@ -4475,8 +4476,8 @@
         const path = studentId + '-' + Date.now() + '.jpg';
         const { error } = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
         if (error) throw error;
-        const pub = sb.storage.from('photos').getPublicUrl(path);
-        return pub.data.publicUrl;
+        const sig = await sb.storage.from('photos').createSignedUrl(path, 604800);
+        return (sig && sig.data) ? sig.data.signedUrl : '';
     }
 
     boot();
