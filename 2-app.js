@@ -4,6 +4,9 @@
 
     const SUPABASE_URL = 'https://svbojpfrxwhzgmfjnftn.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
+    let scrollTarget = null;
+    let lastPaintedView = null;
+
     let recoveryMode = (function () { try { const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); return h.get('type') === 'recovery' || h.get('type') === 'invite'; } catch (e) { return false; } })();
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -1647,6 +1650,7 @@
     }
 
     function renderShell() {
+        const yBefore = window.scrollY || 0;
         const items = navItems();
         if (!items.some(function (i) { return i.id === state.view; })) state.view = 'home';
         const roleLabel = isOwner() ? 'المالك' : 'مشرف';
@@ -1663,12 +1667,15 @@
         bind();
         var cur = app.querySelector('.nav button[aria-current="page"]');
         if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} }
+        scrollTarget = (lastPaintedView === state.view) ? yBefore : 0;
         loadView();
     }
 
     async function loadView() {
         const box = document.getElementById('view');
         if (!box) return;
+        const keepY = (scrollTarget === null) ? (window.scrollY || 0) : scrollTarget;
+        scrollTarget = null;
         try {
             if (state.view === 'home') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
@@ -1710,6 +1717,16 @@
         box.innerHTML = flashHtml + views[state.view]() + jump;
         bind();
         foot.textContent = 'منصة الأستاذ محمد المدخوم — البيانات محفوظة على السيرفر (Supabase)';
+        lastPaintedView = state.view;
+        if (keepY > 0) {
+            const put = function () { try { window.scrollTo(0, keepY); } catch (e) {} };
+            put();
+            requestAnimationFrame(put);
+            setTimeout(put, 90);
+            setTimeout(put, 260);
+        } else {
+            try { window.scrollTo(0, 0); } catch (e) {}
+        }
     }
 
     async function refreshView() { render(); }
