@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0d">
+<title>نتائج الألعاب — منصة الأستاذ محمد المدخوم</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="9-icon.png">
+<link rel="stylesheet" href="3-style.css">
+<style>
+  .nres-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}
+  .nres-h h1{margin:0;font-size:18px}
+  .nres-h button{background:none;border:1px solid var(--hair,#e6d6b0);border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;color:#5b5045;cursor:pointer}
+  .nsum{display:flex;gap:8px;margin-bottom:10px}
+  .nsum div{flex:1;background:#fff;border:1px solid var(--hair,#e6d6b0);border-radius:12px;padding:8px 6px;text-align:center}
+  .nsum b{display:block;font-size:19px;color:#c8102e}
+  .nsum span{font-size:11px;color:#5b5045}
+  .nfilter{display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12.5px}
+  .nfilter label{white-space:nowrap;color:#e6d6b0;font-weight:700}
+  .nfilter select{flex:1;min-width:0;min-height:40px;border:1px solid #e6d6b0;border-radius:10px;padding:6px 8px;
+    font:inherit;font-size:13.5px;background:#fff;color:#14100c}
+  .nfilter select option{color:#14100c;background:#fff}
+  table.nres{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;background:#fff;border:1px solid #e6d6b0;
+    border-radius:12px;overflow:hidden;font-size:11.5px}
+  table.nres th{background:#fdf3d8;font-size:10.5px;padding:7px 3px;white-space:nowrap;color:#14100c}
+  table.nres td{padding:7px 3px;border-top:1px solid #f0e6d2;text-align:center;vertical-align:top;
+    overflow-wrap:anywhere;word-break:break-word}
+  table.nres td.name{text-align:right;font-weight:700;font-size:11.5px}
+  table.nres td.name small{display:block;font-weight:400;font-size:10px;color:#5b5045;margin-top:2px;line-height:1.6}
+  table.nres td .badge{font-size:9.5px;padding:2px 5px}
+  .badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap}
+  .badge.code{background:#eaf6ee;color:#14532d}
+  .badge.name{background:#fdf3d8;color:#8a5a00}
+  .badge.none{background:#fdeceb;color:#b3261e}
+  .badge.g-naat{background:#f3e9d2;color:#6b5a2a}
+  .badge.g-moshtaqqat{background:#efe7f7;color:#4a2a6b}
+  .empty2{background:#fff;border:1px solid var(--hair,#e6d6b0);border-radius:12px;padding:16px;text-align:center;color:#5b5045;font-size:13px}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:13px;font-weight:700;margin-bottom:5px}
+  .field input{width:100%;min-height:46px;border:1px solid var(--hair,#e6d6b0);border-radius:10px;padding:9px 11px;font:inherit;font-size:16px;background:#fff}
+  .msg{font-size:12.5px;line-height:1.8;text-align:center;margin:8px 0 0}
+  .msg.err{color:#b3261e}
+  .msg.ok{color:#14532d}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="sheet">
+    <div class="brandbar brandbar--small" id="brandbar"><img src="8-header-custom.jpg" alt="المتنبي في اللغة العربية — الأستاذ محمد المدخوم"></div>
+    <div id="app"><div class="empty">جارٍ التحميل…</div></div>
+    <div class="foot">أ. محمد المدخوم — المتنبي في اللغة العربية · <a href="index.html">رجوع للمنصة</a></div>
+  </div>
+</div>
+<script src="6-supabase.js"></script>
+<script>
+(function () {
+  var SB_URL = 'https://svbojpfrxwhzgmfjnftn.supabase.co';
+  var SB_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
+  var sb = window.supabase.createClient(SB_URL, SB_KEY);
+  var app = document.getElementById('app');
+  var rows = [];
+  var GAME = { naat: 'لعبة النعت', moshtaqqat: 'المشتقات والمصادر' };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function when(iso) {
+    try {
+      var d = new Date(iso);
+      var date = d.toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Africa/Cairo' });
+      var time = d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+      return date + ' · ' + time;
+    } catch (e) { return String(iso || ''); }
+  }
+
+  function renderLogin() {
+    app.innerHTML =
+      '<div class="nres-h"><h1>نتائج الألعاب</h1></div>' +
+      '<div class="empty2" style="text-align:right">' +
+        '<p style="margin:0 0 10px;font-size:12.5px;color:#5b5045">الصفحة دي للأستاذ بس. سجّل دخولك بإيميل المنصة.</p>' +
+        '<div class="field"><label for="em">الإيميل</label><input id="em" type="email" dir="ltr" autocomplete="username"></div>' +
+        '<div class="field"><label for="pw">الباسورد</label><input id="pw" type="password" dir="ltr" autocomplete="current-password"></div>' +
+        '<button class="btn" id="go">دخول</button>' +
+        '<p class="msg" id="m"></p>' +
+      '</div>';
+    var go = function () {
+      var em = document.getElementById('em').value.trim();
+      var pw = document.getElementById('pw').value;
+      var m = document.getElementById('m');
+      if (!em || !pw) { m.className = 'msg err'; m.textContent = 'اكتب الإيميل والباسورد.'; return; }
+      m.className = 'msg'; m.textContent = 'بندخل…';
+      sb.auth.signInWithPassword({ email: em, password: pw }).then(function (r) {
+        if (r.error) { m.className = 'msg err'; m.textContent = 'الدخول مش ناجح: ' + (r.error.message || ''); return; }
+        load();
+      });
+    };
+    document.getElementById('go').addEventListener('click', go);
+    document.getElementById('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+  }
+
+  function normalize(list, game) {
+    return (list || []).map(function (x) {
+      x.game = x.game || game;
+      return x;
+    });
+  }
+
+  function load() {
+    app.innerHTML = '<div class="empty">بنجيب النتائج…</div>';
+    sb.rpc('staff_game_results').then(function (r) {
+      if (!r.error) { rows = normalize(r.data, 'naat'); render(); return; }
+      // fallback: الدالة القديمة (لعبة النعت لوحدها)
+      sb.rpc('owner_naat_results').then(function (r2) {
+        if (r2.error) {
+          var msg = String(r2.error.message || '');
+          app.innerHTML = '<div class="empty2">' + (/not authorized|not_owner/i.test(msg)
+            ? 'الصفحة دي للأستاذ محمد والمشرفين بس.'
+            : 'مش عرفنا نجيب النتائج: ' + esc(msg)) + '</div>';
+          return;
+        }
+        rows = normalize(r2.data, 'naat');
+        render();
+      });
+    });
+  }
+
+  function render() {
+    var games = [], branches = [], students = {};
+    rows.forEach(function (x) {
+      if (games.indexOf(x.game) < 0) games.push(x.game);
+      var b = x.branch || 'من غير مقر';
+      if (branches.indexOf(b) < 0) branches.push(b);
+      students[(x.student_name || x.typed_name || '').trim()] = 1;
+    });
+    branches.sort();
+
+    var perGame = '';
+    games.forEach(function (g) {
+      var n = rows.filter(function (x) { return x.game === g; }).length;
+      var sum = rows.filter(function (x) { return x.game === g; }).reduce(function (a, x) { return a + Number(x.total || 0); }, 0);
+      perGame += '<div><b>' + n + '</b><span>' + esc(GAME[g] || g) + ' · متوسط ' + Math.round(sum / n) + '</span></div>';
+    });
+
+    var gopts = '<option value="">كل الألعاب</option>' + games.map(function (g) {
+      return '<option value="' + esc(g) + '">' + esc(GAME[g] || g) + '</option>';
+    }).join('');
+    var bopts = '<option value="">كل المقرات</option>' + branches.map(function (b) {
+      return '<option value="' + esc(b) + '">' + esc(b) + '</option>';
+    }).join('');
+
+    app.innerHTML =
+      '<div class="nres-h"><h1>نتائج الألعاب</h1><button id="out">خروج</button></div>' +
+      '<div class="nsum"><div><b>' + rows.length + '</b><span>محاولة</span></div>' +
+        '<div><b>' + Object.keys(students).length + '</b><span>طالب</span></div></div>' +
+      (perGame ? '<div class="nsum">' + perGame + '</div>' : '') +
+      '<div class="nfilter"><label for="gf">اللعبة</label><select id="gf">' + gopts + '</select></div>' +
+      '<div class="nfilter"><label for="bf">المقر</label><select id="bf">' + bopts + '</select></div>' +
+      '<div id="tbl"></div>' +
+      '<button class="btn btn--ghost" id="rf" style="margin-top:10px">تحديث</button>';
+
+    document.getElementById('out').addEventListener('click', function () {
+      sb.auth.signOut().then(function () { renderLogin(); });
+    });
+    document.getElementById('rf').addEventListener('click', load);
+    document.getElementById('gf').addEventListener('change', paint);
+    document.getElementById('bf').addEventListener('change', paint);
+    paint();
+  }
+
+  function paint() {
+    var gf = document.getElementById('gf');
+    var bf = document.getElementById('bf');
+    var game = gf ? gf.value : '';
+    var branch = bf ? bf.value : '';
+    var list = rows.filter(function (x) {
+      if (game && x.game !== game) return false;
+      if (branch && (x.branch || 'من غير مقر') !== branch) return false;
+      return true;
+    });
+    var el = document.getElementById('tbl');
+    if (!list.length) { el.innerHTML = '<div class="empty2">مفيش محاولات لسه.</div>'; return; }
+    var body = list.map(function (x) {
+      var m = x.match_method || 'none';
+      var badge = m === 'code' ? '<span class="badge code">مطابق بالكود</span>'
+                : m === 'name' ? '<span class="badge name">مطابق بالاسم</span>'
+                : '<span class="badge none">كود مش مطابق</span>';
+      var rounds = [x.r1, x.r2, x.r3];
+      if (x.r4 != null) rounds.push(x.r4);
+      var sub = esc(x.branch || '—') + ' · ' + rounds.map(function (v) { return (v || 0); }).join(' / ');
+      return '<tr>' +
+        '<td>' + esc(when(x.created_at)) + '</td>' +
+        '<td class="name">' + esc(x.student_name || x.typed_name) +
+          '<small>' + sub + '</small>' +
+          (m === 'none' ? '<small>كتب: ' + esc(x.typed_name) + ' · ' + esc(x.typed_code || 'من غير كود') + '</small>' : '') +
+        '</td>' +
+        '<td><span class="badge g-' + esc(x.game) + '">' + esc(GAME[x.game] || x.game) + '</span>' +
+          '<div style="margin-top:3px">' + badge + '</div></td>' +
+        '<td><b>' + (x.total || 0) + '</b></td>' +
+      '</tr>';
+    }).join('');
+    el.innerHTML = '<table class="nres"><colgroup><col style="width:23%"><col style="width:43%"><col style="width:23%"><col style="width:11%"></colgroup>' +
+      '<thead><tr><th>التاريخ</th><th>الطالب</th><th>اللعبة</th><th>الكلي</th></tr></thead><tbody>' + body + '</tbody></table>';
+  }
+
+  sb.auth.getSession().then(function (r) {
+    if (r.data && r.data.session) load(); else renderLogin();
+  }).catch(function () { renderLogin(); });
+})();
+</script>
+</body>
+</html>
