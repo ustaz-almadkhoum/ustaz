@@ -425,7 +425,7 @@
 
     /* ---------------- data ---------------- */
 
-    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at, link_code';
+    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at';
 
     async function loadFees() {
         const res = await sb.rpc('owner_student_fees');
@@ -1674,7 +1674,7 @@
             if (state.view === 'students' || state.view === 'fees') { await fetchStudents(); }
             if (state.view === 'collection') { await fetchStudents(); await loadPeriod(); }
             if ((state.view === 'fees' || state.view === 'home') && isOwner()) { await loadFeeRates(); }
-            if (state.view === 'students') { await fetchGroups(); }
+            if (state.view === 'students') { await fetchGroups(); if (isOwner()) { await loadLinkCodes(); } }
             if (state.view === 'attendance') { await fetchStudents(); await fetchAttendance(); }
             if (state.view === 'grades') { await fetchStudents(); await fetchGrades(); }
             if (state.view === 'groups') { await fetchStudents(); await fetchGroups(); }
