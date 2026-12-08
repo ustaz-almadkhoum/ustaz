@@ -425,7 +425,7 @@
 
     /* ---------------- data ---------------- */
 
-    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at';
+    const STUDENT_COLS = 'id, name, address, student_phone, parent_phone, grade, track, college, branch, days, slot_time, created_by, created_at, photo_url, user_id, signup_user_id, profile_submitted_at, link_code';
 
     async function loadFees() {
         const res = await sb.rpc('owner_student_fees');
@@ -2123,6 +2123,14 @@
         } catch (e) { }
     }
 
+    async function issueCode(id) {
+        const r = await sb.rpc('owner_issue_link_code', { p_student_id: id });
+        if (r.error) { flash('err', 'مش عارف أطلّع الكود دلوقتي.'); render(); return; }
+        flash('ok', 'الكود: ' + String(r.data || '') + ' — ابعته للطالب.');
+        if (typeof loadStudents === 'function') { try { await loadStudents(); } catch (e) {} }
+        render();
+    }
+
     function viewStudents() {
         const list = allStudentsForList().slice().sort(function (a, b) {
             const ai = isDataComplete(a) ? 1 : 0, bi = isDataComplete(b) ? 1 : 0;
@@ -2143,7 +2151,10 @@
                         '<td><button class="btn btn--ghost btn--sm" type="button" data-pay="' + esc(s.id) + '"><span class="pill ' + (s.fees_status === 'مدفوع' ? 'pill--ok' : 'pill--late') + '">' + (s.fees_status === 'مدفوع' ? 'مدفوع ✓' : 'لم يدفع') + '</span></button></td>' : '') +
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
                         '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button> <button class="btn btn--ghost btn--sm" data-move="' + esc(s.id) + '">نقل</button>' : '') +
-                        (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') + '</td></tr>';
+                        (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') +
+                        (isOwner() ? (s.link_code
+                            ? ' <span class="pill" dir="ltr" title="كود الكارت">' + esc(s.link_code) + '</span>'
+                            : ' <button class="btn btn--ghost btn--sm" data-issue-code="' + esc(s.id) + '">طلّع كود</button>') : '') + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
                 : '<div class="empty">مفيش طلاب مطابقين. ' + (can('register') ? 'اضغط «+ طالب جديد».' : '') + '</div>');
     }
@@ -3400,6 +3411,9 @@
                 const s = findStudent(btn.getAttribute('data-del'));
                 if (s) openDeleteModal(s);
             });
+        });
+        app.querySelectorAll('[data-issue-code]').forEach(function (b) {
+            b.addEventListener('click', function () { issueCode(b.getAttribute('data-issue-code')); });
         });
         app.querySelectorAll('[data-wa-send]').forEach(function (a) {
             a.addEventListener('click', function () {
