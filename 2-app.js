@@ -1177,10 +1177,10 @@
 
     function gameCardHtml() {
         const games = [
-            { href: 'naat-game.html?v=1796763943', letter: 'ن',
+            { href: 'naat-game.html?v=1796767952', letter: 'ن',
               title: 'لعبة النعت الحقيقي والسببي',
               desc: '٣ جولات · ٦٠ سؤال · الدخول بكود الكارت' },
-            { href: 'moshtaqqat-game.html?v=1796763943', letter: 'م',
+            { href: 'moshtaqqat-game.html?v=1796767952', letter: 'م',
               title: 'لعبة المشتقات والمصادر',
               desc: '٤ جولات · ٦٠ سؤال · الدخول بكود الكارت' }
         ];
@@ -1538,7 +1538,16 @@
         });
     }
 
+    let deepLinkSignupDone = false;
+
     function renderLogin(mode) {
+        if (!mode && !deepLinkSignupDone) {
+            deepLinkSignupDone = true;
+            try {
+                const su = new URLSearchParams(location.search).get('signup');
+                if (su === 'student' || su === 'staff') { state.loginRole = su; state.loginMode = 'signup'; }
+            } catch (e) { }
+        }
         if (mode === 'login' || mode === 'signup') state.loginMode = mode;
         if (mode === 'staff' || mode === 'student') { state.loginRole = mode; state.loginMode = 'login'; }
         if (!state.loginRole) { const q = new URLSearchParams(location.search).get('role'); if (q === 'student' || q === 'staff') state.loginRole = q; }
