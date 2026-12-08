@@ -1256,6 +1256,15 @@
         all.forEach(function (x) { const b = x.branch || 'من غير مقر'; if (branches.indexOf(b) < 0) branches.push(b); });
         branches.sort();
         const list = resultsFiltered();
+        const nameKey = function (x) { return String(x.student_name || x.typed_name || '').trim().replace(/\s+/g, ' ').toLowerCase(); };
+        const byKey = {};
+        all.slice().sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); }).forEach(function (x) {
+            const k = nameKey(x); if (!k) return; (byKey[k] = byKey[k] || []).push(x);
+        });
+        const attemptOrd = {};
+        Object.keys(byKey).forEach(function (k) {
+            byKey[k].forEach(function (x, i) { attemptOrd[x.id] = { n: i + 1, of: byKey[k].length }; });
+        });
         const names = {};
         list.forEach(function (x) { names[String(x.student_name || x.typed_name || '').trim()] = 1; });
         const games = [{ v: '', l: 'الكل' }, { v: 'naat', l: 'لعبة النعت' }, { v: 'moshtaqqat', l: 'المشتقات والمصادر' }];
@@ -1284,10 +1293,12 @@
                 const badge = m === 'code' ? '<span class="pill pill--ok">مطابق بالكود</span>'
                             : m === 'name' ? '<span class="pill">مطابق بالاسم</span>'
                             : '<span class="pill pill--late">كود مش مطابق</span>';
+                const ao = attemptOrd[x.id] || { n: 1, of: 1 };
+                const attemptPill = '<span class="pill" style="background:#0d0d0d;color:#d4af37;border:1px solid #d4af37">محاولة ' + ao.n + (ao.of > 1 ? ' من ' + ao.of : '') + '</span>';
                 const rounds = ['ج1 ' + (x.r1 || 0), 'ج2 ' + (x.r2 || 0), 'ج3 ' + (x.r3 || 0)];
                 if (x.game === 'moshtaqqat') rounds.push('ج4 ' + (x.r4 || 0));
                 return '<div class="card">' +
-                    '<b>' + esc(x.student_name || x.typed_name || '') + '</b> ' + badge +
+                    '<b>' + esc(x.student_name || x.typed_name || '') + '</b> ' + badge + ' ' + attemptPill +
                     '<div class="meta">' + esc(gameLabel(x.game)) + ' · ' + esc(fmtDate(x.created_at)) + ' · ' + esc(x.branch || 'من غير مقر') + '</div>' +
                     '<div class="meta">' + rounds.join(' · ') + ' — الكلي <b>' + (x.total || 0) + '</b></div>' +
                 '</div>';
