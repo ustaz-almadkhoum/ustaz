@@ -2171,12 +2171,49 @@
         } catch (e) { }
     }
 
+    function toastMsg(kind, text) {
+        const d = document.createElement('div');
+        d.textContent = text;
+        d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:92vw;z-index:9999;'
+            + 'padding:12px 18px;border-radius:14px;font-size:14px;line-height:1.7;box-shadow:0 8px 24px rgba(0,0,0,.35);'
+            + 'background:' + (kind === 'err' ? '#8a0a1f' : '#137a4b') + ';color:#fff;border:1px solid rgba(255,255,255,.18)';
+        document.body.appendChild(d);
+        setTimeout(function () { d.style.transition = 'opacity .4s'; d.style.opacity = '0'; }, 2600);
+        setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 3200);
+    }
+
     async function issueCode(id) {
+        const btn = app.querySelector('[data-issue-code="' + id + '"]');
+        if (btn) { btn.disabled = true; btn.textContent = 'بيطلع…'; }
         const r = await sb.rpc('owner_issue_link_code', { p_student_id: id });
-        if (r.error) { flash('err', 'مش عارف أطلّع الكود دلوقتي.'); render(); return; }
-        flash('ok', 'الكود: ' + String(r.data || '') + ' — ابعته للطالب.');
-        if (typeof loadStudents === 'function') { try { await loadStudents(); } catch (e) {} }
-        render();
+        if (r.error) {
+            if (btn) { btn.disabled = false; btn.textContent = 'طلّع كود'; }
+            toastMsg('err', 'مش عارف أطلّع الكود دلوقتي.');
+            return;
+        }
+        const code = String(r.data || '');
+        (state.students || []).forEach(function (s) { if (s.id === id) s.link_code = code; });
+        if (btn) {
+            const pill = document.createElement('span');
+            pill.className = 'pill';
+            pill.dir = 'ltr';
+            pill.title = 'اضغط للنسخ';
+            pill.style.cursor = 'pointer';
+            pill.textContent = code;
+            pill.addEventListener('click', function () { copyCode(code); });
+            btn.parentNode.replaceChild(pill, btn);
+        }
+        toastMsg('ok', 'الكود: ' + code + ' — ابعته للطالب.');
+    }
+
+    function copyCode(code) {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(code).then(function () { toastMsg('ok', 'اتنسخ: ' + code); }, function () { toastMsg('ok', 'الكود: ' + code); });
+                return;
+            }
+        } catch (e) {}
+        toastMsg('ok', 'الكود: ' + code);
     }
 
     function viewStudents() {
