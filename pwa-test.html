@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PWA test</title>
+<link rel="manifest" href="pwa-test.webmanifest">
+<style>body{font:16px system-ui;padding:24px;background:#0d0d0d;color:#fff}</style>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){});});}</script>
+</head><body><h1>PWA test page</h1><p>installability probe</p></body></html>
