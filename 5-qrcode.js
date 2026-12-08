@@ -737,10 +737,8 @@ var qrcode = function() {
   qrcode.stringToBytesFuncs = {
     'default' : function(s) {
       var bytes = [];
-      for (var i = 0; i < s.length; i += 1) {
-        var c = s.charCodeAt(i);
-        bytes.push(c & 0xff);
-      }
+      var enc = new TextEncoder().encode(String(s));
+      for (var i = 0; i < enc.length; i += 1) { bytes.push(enc[i]); }
       return bytes;
     }
   };

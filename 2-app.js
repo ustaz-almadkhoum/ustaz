@@ -3607,33 +3607,7 @@
             }
         }
 
-        /* صورة الأستاذ في وسط الكود */
-        const psize = Math.round(total * ((window.__CARD_PHOTO != null) ? window.__CARD_PHOTO : 0.34));
-        const pcx = W / 2;
-        const pcy = offY + total / 2;
-        const pad = Math.max(5, Math.round(psize * 0.06));
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(pcx, pcy, psize / 2 + pad, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pcx, pcy, psize / 2, 0, Math.PI * 2);
-        ctx.closePath();
-        ctx.clip();
-        if (photo) {
-            ctx.fillStyle = '#000';
-            ctx.fillRect(pcx - psize / 2, pcy - psize / 2, psize, psize);
-            const sd = photo.width * 0.94, scx = photo.width * 0.34, scy = photo.height * 0.52;
-            const k = psize / sd;
-            ctx.drawImage(photo, 0, 0, photo.width, photo.height,
-                pcx - psize / 2 + (0 - (scx - sd / 2)) * k, pcy - psize / 2 + (0 - (scy - sd / 2)) * k,
-                photo.width * k, photo.height * k);
-        } else {
-            ctx.fillStyle = '#efe3c8';
-            ctx.fillRect(pcx - psize / 2, pcy - psize / 2, psize, psize);
-        }
-        ctx.restore();
+                /* الكود نضيف من غير صورة في النص */
 
         /* الصندوق الذهبي اللي تحت */
         const boxX = Math.round(W * 0.0371);
