@@ -1165,10 +1165,10 @@
 
     function gameCardHtml() {
         const games = [
-            { href: 'naat-game.html?v=1796763144', letter: 'ن',
+            { href: 'naat-game.html?v=1796763337', letter: 'ن',
               title: 'لعبة النعت الحقيقي والسببي',
               desc: '٣ جولات · ٦٠ سؤال · الدخول بكود الكارت' },
-            { href: 'moshtaqqat-game.html?v=1796763144', letter: 'م',
+            { href: 'moshtaqqat-game.html?v=1796763337', letter: 'م',
               title: 'لعبة المشتقات والمصادر',
               desc: '٤ جولات · ٦٠ سؤال · الدخول بكود الكارت' }
         ];
@@ -4136,7 +4136,7 @@
             '<div class="row no-print" style="margin-bottom:12px">' +
             '<button class="btn" data-act="print-all">طباعة ورقة فيها كل الطلبة (' + list.length + ')</button>' +
             '</div>' +
-            '<div class="msg msg--info no-print">كل كارت فيه QR بمستوى تصحيح أخطاء عالي (H) وفي نصه صورة الطالب واللوجو تحت الكود — والمنصة بتتأكد إن الكود بيتقرأ بعد تركيب الصورة.</div>' +
+            '<div class="msg msg--info no-print">كل كارت فيه QR بمستوى تصحيح أخطاء عالي (H) من غير أي صورة في نصه — والمنصة بتتأكد إن الكود بيتقرأ بعد الرسم.</div>' +
             (list.length ? '<div class="cardgrid">' + list.map(function (s) {
                 return '<div class="carditem">' +
                     '<canvas data-card="' + esc(s.id) + '" width="' + CARD_W + '" height="' + CARD_H + '"></canvas>' +
