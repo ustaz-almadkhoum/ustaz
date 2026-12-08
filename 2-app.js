@@ -1074,6 +1074,16 @@
                 '<div class="actions"><button class="btn" type="button" id="cf-up">رفع الملف</button></div>' : '') +
             '<div class="actions" style="margin-top:10px"><button class="btn btn--ghost" type="button" data-close>إغلاق</button></div></div>';
         document.body.appendChild(wrap);
+        const cardCv = wrap.querySelector('canvas[data-card]');
+        if (cardCv) {
+            const sFull = findStudent(cardCv.getAttribute('data-card')) || student;
+            if (sFull) drawCard(cardCv, sFull).catch(function () {});
+        }
+        const cardSend = wrap.querySelector('[data-sendcard]');
+        if (cardSend) cardSend.addEventListener('click', function () {
+            shareCard(cardSend.getAttribute('data-sendcard'));
+            setTimeout(function () { toastMsg('ok', 'واتساب فتح على محادثة الطالب والرسالة فيها الكارت — دوس إرسال.'); }, 900);
+        });
         wrap.addEventListener('click', function (ev) {
             if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
         });
@@ -3049,15 +3059,13 @@
 
     /* ---------------- student modal ---------------- */
 
-    function openStudentModal(student) {
-        const s = student || {};
-        const wrap = document.createElement('div');
-        wrap.className = 'modal-back';
-        wrap.innerHTML = '<div class="modal"><h3>' + (student ? 'تعديل بيانات طالب' : 'طالب جديد') + '</h3>' +
+    function studentModalHtml(s, isNew) {
+        return '<div class="modal"><h3>' + (isNew ? 'طالب جديد' : 'تعديل بيانات طالب') + '</h3>' +
             '<form id="sform">' +
-            '<div class="field"><label>صورة الطالب (تظهر في نص كارت الـ QR)</label>' +
-            '<input type="file" name="photo" accept="image/*" id="photo-input"></div>' +
-            (s.photo_url ? '<div class="meta" style="margin-bottom:8px">في صورة محفوظة للطالب دلوقتي — لو اخترت صورة جديدة هتستبدلها.</div>' : '') +
+            ((!isNew && s.id) ? '<div class="field cardfield"><label>كارت الطالب</label>' +
+                '<div class="cardbox"><canvas data-card="' + esc(s.id) + '" width="' + CARD_W + '" height="' + CARD_H + '"></canvas></div>' +
+                '<button class="btn btn--ghost btn--full" type="button" data-sendcard="' + esc(s.id) + '">إرسال على واتساب</button>' +
+                '</div>' : '') +
             '<div class="field"><label>الاسم</label><input type="text" name="name" value="' + esc(s.name || '') + '" required></div>' +
             '<div class="field"><label>العنوان</label><input type="text" name="address" value="' + esc(s.address || '') + '"></div>' +
             '<div class="grid2">' +
@@ -3087,6 +3095,13 @@
             '</div>' : '') +
             '<div class="actions"><button class="btn" type="submit">حفظ</button><button class="btn btn--ghost" type="button" data-close>إلغاء</button></div>' +
             '</form></div>';
+    }
+
+    function openStudentModal(student) {
+        const s = student || {};
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = studentModalHtml(s, !student);
         document.body.appendChild(wrap);
         wrap.addEventListener('click', function (ev) {
             if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();

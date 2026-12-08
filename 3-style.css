@@ -361,3 +361,10 @@ html[data-theme="sunset"] .btile__img { background: rgba(181,71,31,.28); }
 .jumpnav__item + .jumpnav__item { margin-top: 2px; }
 .jumpnav__item:hover, .jumpnav__item:focus-visible { background: rgba(212, 175, 55, 0.16); outline: none; }
 .jumpnav__item:active { background: rgba(200, 16, 46, 0.3); }
+
+/* ===== كارت الطالب جوه مودال بياناته ===== */
+.cardbox { margin: 6px 0 10px; }
+.cardbox canvas { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; border-radius: 10px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4); }
+
+/* ===== كارت الطالب في أول نافذة بياناته ===== */
+.cardfield { margin: 0 0 14px; }
