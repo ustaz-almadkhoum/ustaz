@@ -1651,6 +1651,67 @@
         return items;
     }
 
+    function jumpNavHtml(items) {
+        return '<div class="card jumpnav" style="margin-top:18px">' +
+            '<h3 class="sub" style="margin-top:0">الانتقال إلى</h3>' +
+            '<div class="jumpnav__wrap">' +
+                '<button type="button" class="jumpnav__btn" id="jumpnav-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="jumpnav-list">' +
+                    '<span>انتقل إلى…</span><span class="jumpnav__caret" aria-hidden="true">\u25be</span>' +
+                '</button>' +
+                '<div class="jumpnav__list" id="jumpnav-list" role="listbox" aria-labelledby="jumpnav-btn" hidden>' +
+                    '<div class="jumpnav__hint">اختر التاب</div>' +
+                    items.map(function (i) {
+                        return '<button type="button" class="jumpnav__item" role="option" aria-selected="false" data-nav="' + i.id + '">' + i.label + '</button>';
+                    }).join('') +
+                '</div>' +
+            '</div>' +
+        '</div>';
+    }
+
+    let jumpNavDocBound = false;
+
+    function jumpNavClose() {
+        const wrap = document.querySelector('.jumpnav');
+        if (!wrap) return;
+        const btn = wrap.querySelector('.jumpnav__btn');
+        const list = wrap.querySelector('.jumpnav__list');
+        if (!btn || !list) return;
+        list.hidden = true;
+        list.classList.remove('jumpnav__list--down');
+        list.style.maxHeight = '';
+        btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function bindJumpNav() {
+        const wrap = document.querySelector('.jumpnav');
+        if (!wrap) return;
+        const btn = wrap.querySelector('.jumpnav__btn');
+        const list = wrap.querySelector('.jumpnav__list');
+        if (!btn || !list) return;
+        if (!jumpNavDocBound) {
+            jumpNavDocBound = true;
+            document.addEventListener('click', function () { jumpNavClose(); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') jumpNavClose(); });
+        }
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (!list.hidden) { jumpNavClose(); return; }
+            list.hidden = false;
+            list.classList.remove('jumpnav__list--down');
+            list.style.maxHeight = '';
+            btn.setAttribute('aria-expanded', 'true');
+            const r = list.getBoundingClientRect();
+            const vh = window.innerHeight || 0;
+            if (r.top < 8) { list.classList.add('jumpnav__list--down'); }
+            const r2 = list.getBoundingClientRect();
+            if (r2.bottom > vh - 8) list.style.maxHeight = Math.max(200, vh - r2.top - 16) + 'px';
+        });
+        list.addEventListener('click', function (e) { e.stopPropagation(); });
+        list.querySelectorAll('[data-nav]').forEach(function (item) {
+            item.addEventListener('click', function () { jumpNavClose(); });
+        });
+    }
+
     function renderShell() {
         const yBefore = window.scrollY || 0;
         const items = navItems();
@@ -1712,10 +1773,7 @@
         if (state.view === 'results') { setTimeout(bindResults, 30); }
         if (state.view === 'scan') { setTimeout(paintScanSummary, 30); }
         const others = navItems().filter(function (i) { return i.id !== state.view; });
-        const jump = others.length ? '<div class="card" style="margin-top:18px"><h3 class="sub" style="margin-top:0">الانتقال إلى</h3>' +
-            '<div class="row" style="flex-wrap:wrap;gap:8px">' + others.map(function (i) {
-                return '<button class="btn btn--ghost btn--sm" type="button" data-nav="' + i.id + '">' + i.label + '</button>';
-            }).join('') + '</div></div>' : '';
+        const jump = others.length ? jumpNavHtml(others) : '';
         box.innerHTML = flashHtml + views[state.view]() + jump;
         bind();
         foot.textContent = 'منصة الأستاذ محمد المدخوم — البيانات محفوظة على السيرفر (Supabase)';
@@ -3377,6 +3435,7 @@
         app.querySelectorAll('[data-nav]').forEach(function (btn) {
             btn.addEventListener('click', function () { state.view = btn.getAttribute('data-nav'); renderShell(); });
         });
+        bindJumpNav();
         const themeBtn = app.querySelector('[data-theme-btn]');
         if (themeBtn && !themeBtn.getAttribute('data-bound')) {
             themeBtn.setAttribute('data-bound', '1');

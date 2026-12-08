@@ -322,3 +322,42 @@ html[data-theme="sunset"] .ctile { background: linear-gradient(180deg, rgba(181,
 html[data-theme="sunset"] .gtile:active, html[data-theme="sunset"] .btile:active { background: rgba(181,71,31,.45); }
 html[data-theme="sunset"] .gtile.is-open { background: rgba(181,71,31,.4); }
 html[data-theme="sunset"] .btile__img { background: rgba(181,71,31,.28); }
+
+/* ===== مربع «الانتقال إلى» (قائمة منسدلة) ===== */
+.jumpnav__wrap { position: relative; }
+.jumpnav__btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 52px; padding: 0 16px; border-radius: 12px;
+  background: rgba(255, 248, 239, 0.06); color: var(--ink);
+  border: 1px solid var(--hair); font: inherit; font-size: 16px; font-weight: 700;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.jumpnav__btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.jumpnav__btn[aria-expanded="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.jumpnav__caret { color: var(--gold); font-size: 12px; line-height: 1; transition: transform .16s ease; }
+.jumpnav__btn[aria-expanded="true"] .jumpnav__caret { transform: rotate(180deg); }
+.jumpnav__list {
+  position: absolute; inset-inline: 0; bottom: calc(100% + 8px); top: auto; z-index: 60;
+  max-height: 62vh; overflow: auto; padding: 6px;
+  background: #160f11; border: 1px solid var(--gold); border-radius: 12px;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55);
+}
+.jumpnav__list--down { top: calc(100% + 8px); bottom: auto; }
+.jumpnav__list { scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.28) transparent; }
+.jumpnav__list::-webkit-scrollbar { width: 4px; }
+.jumpnav__list::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, 0.28); border-radius: 2px; }
+.jumpnav__list::-webkit-scrollbar-track { background: transparent; }
+.jumpnav__hint {
+  padding: 9px 12px 11px; margin-bottom: 6px;
+  font-size: 13px; font-weight: 700; color: var(--ink2);
+  border-bottom: 1px solid var(--hair);
+}
+.jumpnav__item {
+  display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 14px;
+  border: 0; border-radius: 9px; background: transparent; color: var(--ink);
+  font: inherit; font-size: 16px; font-weight: 600; text-align: right; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.jumpnav__item + .jumpnav__item { margin-top: 2px; }
+.jumpnav__item:hover, .jumpnav__item:focus-visible { background: rgba(212, 175, 55, 0.16); outline: none; }
+.jumpnav__item:active { background: rgba(200, 16, 46, 0.3); }
