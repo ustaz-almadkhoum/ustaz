@@ -1165,12 +1165,12 @@
 
     function gameCardHtml() {
         const games = [
-            { href: 'naat-game.html', letter: 'ن',
+            { href: 'naat-game.html?v=1796763144', letter: 'ن',
               title: 'لعبة النعت الحقيقي والسببي',
-              desc: 'متوقفة مؤقتًا للتحديث — هترجع قريب بإذن الله' },
-            { href: 'moshtaqqat-game.html', letter: 'م',
+              desc: '٣ جولات · ٦٠ سؤال · الدخول بكود الكارت' },
+            { href: 'moshtaqqat-game.html?v=1796763144', letter: 'م',
               title: 'لعبة المشتقات والمصادر',
-              desc: 'متوقفة مؤقتًا للتحديث — هترجع قريب بإذن الله' }
+              desc: '٤ جولات · ٦٠ سؤال · الدخول بكود الكارت' }
         ];
         return games.map(function (g) {
             return '<a class="gamecard" href="' + g.href + '" style="display:flex;align-items:center;gap:11px;text-decoration:none;' +
@@ -1180,7 +1180,7 @@
                 'align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff">' + g.letter + '</span>' +
                 '<span style="flex:1;min-width:0"><b style="display:block;font-size:15px;margin-bottom:3px">' + g.title + '</b>' +
                 '<span style="display:block;font-size:11.5px;line-height:1.7;color:#f0c9a0">' + g.desc + '</span></span>' +
-                '<span style="flex:none;background:#c8102e;color:#fff;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap">متوقفة</span></a>';
+                '<span style="flex:none;background:#d4af37;color:#0d0d0d;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap">العب</span></a>';
         }).join('');
     }
 
