@@ -203,7 +203,7 @@ td.actions { white-space: nowrap; }
         padding: 5mm;
     }
     .card-print { break-inside: avoid; page-break-inside: avoid; border: 1px dashed #b9a97f; border-radius: 4mm; padding: 3mm; text-align: center; }
-    .card-print img { width: 100%; max-width: 85mm; height: auto; }
+    .card-print img { width: 100%; max-width: 95mm; height: auto; }
 }
 
 /* شريط الأوفلاين */

@@ -3515,8 +3515,8 @@
 
     /* ---------------- QR cards ---------------- */
 
-    const CARD_W = 900;
-    const CARD_H = 1832;
+    const CARD_W = 1600;
+    const CARD_H = 1122;
     const QR_BOX = 900;
 
     function logoSource() {
@@ -3569,7 +3569,6 @@
 
     async function drawCard(canvas, student) {
         const ctx = canvas.getContext('2d');
-        const photo = await loadImage(TEACHER_PHOTO);
         const seated = await loadImage(TEACHER_SEATED);
         const logo = await loadImage(BRAND_LOGO);
         const W = CARD_W;
@@ -3581,9 +3580,13 @@
         const RED = '#c8102e';
         const INK = '#14100c';
         const GREY = '#5b5045';
+        const AR = '"Geeza Pro", Tahoma, "Noto Sans Arabic", sans-serif';
         ctx.fillStyle = CREAM;
         ctx.fillRect(0, 0, W, H);
-
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 6;
+        roundRect(ctx, 12, 12, W - 24, H - 24, 30);
+        ctx.stroke();
         let qr = null;
         try {
             qr = window.qrcode(0, 'H');
@@ -3593,120 +3596,116 @@
         } catch (error) {
             return 'مش قادر أولّد الكود';
         }
+        const qrSize = Math.round(W * 0.335);
+        const qx = Math.round(W * 0.042);
+        const qy = Math.round((H - qrSize) / 2);
+        ctx.fillStyle = '#ffffff';
+        roundRect(ctx, qx - 18, qy - 18, qrSize + 36, qrSize + 36, 16);
+        ctx.fill();
+        ctx.strokeStyle = '#e6d9b8';
+        ctx.lineWidth = 2;
+        roundRect(ctx, qx - 18, qy - 18, qrSize + 36, qrSize + 36, 16);
+        ctx.stroke();
         const count = qr.getModuleCount();
-        const qrTop = Math.round(H * 0.0674);
-        const targetDark = Math.round(W * 0.7258);
-        const cell = Math.max(2, Math.floor(targetDark / count));
+        const cell = Math.max(2, Math.floor(qrSize / count));
         const total = cell * count;
-        const offX = Math.round((W - total) / 2);
-        const offY = qrTop;
+        const offX = qx + Math.round((qrSize - total) / 2);
+        const offY = qy + Math.round((qrSize - total) / 2);
         ctx.fillStyle = '#0d0d0d';
         for (let r = 0; r < count; r++) {
             for (let c = 0; c < count; c++) {
                 if (qr.isDark(r, c)) ctx.fillRect(offX + c * cell, offY + r * cell, cell, cell);
             }
         }
-
-                /* الكود نضيف من غير صورة في النص */
-
-        /* الصندوق الذهبي اللي تحت */
-        const boxX = Math.round(W * 0.0371);
-        const boxW = Math.round(W * 0.925);
-        const boxY = Math.round(H * 0.5016);
-        const boxH = H - boxY - Math.round(H * 0.0186);
-        ctx.strokeStyle = GOLD;
-        ctx.lineWidth = Math.max(2, Math.round(W * 0.004));
-        roundRect(ctx, boxX, boxY, boxW, boxH, Math.round(W * 0.022));
-        ctx.stroke();
-
-        /* صورة الأستاذ في دايرة بحدود ذهبية */
-        const r2 = Math.round(W * 0.095);
-        const c2y = boxY + Math.round(boxH * 0.085) + r2;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(W / 2, c2y, r2, 0, Math.PI * 2);
-        ctx.closePath();
-        ctx.clip();
-        const seat = seated || photo;
-        if (seat) {
-            const sw = seat.width * 0.645;
-            const sh = Math.min(seat.height - seat.height * 0.05, sw);
-            ctx.drawImage(seat, seat.width * 0.19, seat.height * 0.05, sw, sh, W / 2 - r2, c2y - r2, r2 * 2, r2 * 2);
-        }
-        else { ctx.fillStyle = '#efe3c8'; ctx.fillRect(W / 2 - r2, c2y - r2, r2 * 2, r2 * 2); }
-        ctx.restore();
-        ctx.strokeStyle = GOLD;
-        ctx.lineWidth = Math.max(2, Math.round(W * 0.004));
-        ctx.beginPath();
-        ctx.arc(W / 2, c2y, r2, 0, Math.PI * 2);
-        ctx.stroke();
-
-        /* اللوجو */
-        const lw = Math.round(W * 0.76);
-        const lh = logo ? Math.round(logo.height * (lw / logo.width)) : 0;
-        const logoY = c2y + r2 + Math.round(H * 0.012);
-        if (logo) {
-            const edge = Math.max(2, Math.round(W * 0.0035));
-            const framed = goldLogo(logo, lw, lh, edge, GOLD);
-            ctx.drawImage(framed, Math.round((W - framed.width) / 2), logoY - edge, framed.width, framed.height);
-        }
-
+        canvas.__qr = { x: qx - 18, y: qy - 18, w: qrSize + 36, h: qrSize + 36 };
+        canvas.__code = String(student.link_code || '');
+        const cx0 = qx + qrSize + Math.round(W * 0.038);
+        const colW = W - cx0 - Math.round(W * 0.045);
+        const cxm = cx0 + colW / 2;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        const ySub = logoY + lh + Math.round(H * 0.012);
-        ctx.fillStyle = RED;
-        ctx.font = 'bold ' + Math.round(W * 0.037) + 'px "Geeza Pro", Tahoma, sans-serif';
-        ctx.fillText('أستاذ اللغة العربية للثانوية العامة والبكالوريا', W / 2, ySub);
-
-        /* أيقونات فيسبوك ويوتيوب */
-        const ico = Math.round(W * 0.058);
-        const gap = Math.round(W * 0.028);
-        const yIco = ySub + Math.round(H * 0.028);
-        const cx1 = W / 2 - (ico + gap) / 2;
-        const cx2 = W / 2 + (ico + gap) / 2;
-        const icy = yIco + ico / 2;
-        [cx1, cx2].forEach(function (cx) {
-            ctx.fillStyle = RED;
-            ctx.beginPath();
-            ctx.arc(cx, icy, ico / 2, 0, Math.PI * 2);
-            ctx.fill();
-        });
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold ' + Math.round(ico * 0.62) + 'px Georgia, serif';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('f', cx1, icy + 1);
+        let y = Math.round(H * 0.062);
+        const pd = Math.round(H * 0.178);
+        const r2 = pd / 2;
+        ctx.save();
         ctx.beginPath();
-        const tri = ico * 0.26;
-        ctx.moveTo(cx2 - tri * 0.55, icy - tri);
-        ctx.lineTo(cx2 - tri * 0.55, icy + tri);
-        ctx.lineTo(cx2 + tri * 0.85, icy);
+        ctx.arc(cxm, y + r2, r2, 0, Math.PI * 2);
         ctx.closePath();
-        ctx.fill();
-
-        ctx.textBaseline = 'top';
-        const yEn = yIco + ico + Math.round(H * 0.012);
+        ctx.clip();
+        if (seated) {
+            const sw = seated.width * 0.645;
+            const sh = Math.min(seated.height - seated.height * 0.05, sw);
+            ctx.drawImage(seated, seated.width * 0.19, seated.height * 0.05, sw, sh, cxm - r2, y, pd, pd);
+        } else {
+            ctx.fillStyle = '#efe3c8';
+            ctx.fillRect(cxm - r2, y, pd, pd);
+        }
+        ctx.restore();
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(cxm, y + r2, r2, 0, Math.PI * 2);
+        ctx.stroke();
+        y += pd + Math.round(H * 0.028);
+        if (logo) {
+            const lw = Math.round(colW * 0.74);
+            const lh = Math.round(logo.height * (lw / logo.width));
+            const edge = Math.max(3, Math.round(W * 0.0035));
+            const framed = goldLogo(logo, lw, lh, edge, GOLD);
+            ctx.drawImage(framed, Math.round(cxm - framed.width / 2), y - edge, framed.width, framed.height);
+            y += lh + Math.round(H * 0.022);
+        }
+        function fitFont(text, maxW, size, weight) {
+            let s = size;
+            while (s > 10) {
+                ctx.font = (weight ? weight + ' ' : '') + s + 'px ' + AR;
+                if (ctx.measureText(text).width <= maxW) break;
+                s -= 2;
+            }
+            return s;
+        }
+        const tag = 'أستاذ اللغة العربية للثانوية العامة والبكالوريا';
+        let fs = fitFont(tag, colW, Math.round(H * 0.045), 'bold');
         ctx.fillStyle = RED;
-        ctx.font = 'bold ' + Math.round(W * 0.036) + 'px Arial, sans-serif';
-        ctx.fillText('Mohamed AL madkhoum', W / 2, yEn);
-
-        const yName = yEn + Math.round(W * 0.033) + Math.round(H * 0.014);
+        ctx.font = 'bold ' + fs + 'px ' + AR;
+        ctx.fillText(tag, cxm, y);
+        y += Math.round(fs * 1.25);
+        fs = fitFont('Mohamed Al Madkhoum', colW, Math.round(H * 0.050), 'bold');
+        ctx.fillStyle = RED;
+        ctx.font = 'bold ' + fs + 'px ' + AR;
+        ctx.fillText('Mohamed Al Madkhoum', cxm, y);
+        y += Math.round(fs * 1.35);
+        const nm = String(student.name || '');
+        fs = fitFont(nm, colW, Math.round(H * 0.068), 'bold');
         ctx.fillStyle = INK;
-        ctx.font = 'bold ' + Math.round(W * 0.054) + 'px "Geeza Pro", Tahoma, sans-serif';
-        ctx.fillText(String(student.name || '').slice(0, 34), W / 2, yName);
-
+        ctx.font = 'bold ' + fs + 'px ' + AR;
+        ctx.fillText(nm, cxm, y);
+        y += Math.round(fs * 1.18);
+        const sub = whereLabel(student.grade, student.branch);
+        fs = fitFont(sub, colW, Math.round(H * 0.043), '');
         ctx.fillStyle = GREY;
-        ctx.font = Math.round(W * 0.040) + 'px "Geeza Pro", Tahoma, sans-serif';
-        ctx.fillText(whereLabel(student.grade, student.branch), W / 2, yName + Math.round(W * 0.048) + Math.round(H * 0.012));
-
+        ctx.font = fs + 'px ' + AR;
+        ctx.fillText(sub, cxm, y);
+        y += Math.round(fs * 1.35);
+        const codeTxt = 'كود الكارت: ' + String(student.link_code || '');
+        fs = fitFont(codeTxt, colW, Math.round(H * 0.055), 'bold');
+        ctx.fillStyle = RED;
+        ctx.font = 'bold ' + fs + 'px ' + AR;
+        ctx.fillText(codeTxt, cxm, y);
         return selfTest(canvas);
     }
 
     function selfTest(canvas) {
         try {
             const ctx = canvas.getContext('2d');
-            const img = ctx.getImageData(0, 0, canvas.width, QR_BOX);
+            const box = canvas.__qr || { x: 0, y: 0, w: canvas.width, h: QR_BOX };
+            const img = ctx.getImageData(Math.round(box.x), Math.round(box.y), Math.round(box.w), Math.round(box.h));
             const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-            if (code && code.data && code.data.indexOf('USTAZ|') === 0) return '';
+            const txt = code && code.data ? String(code.data) : '';
+            if (!txt) return 'الكود مش مقروء';
+            if (txt.indexOf('USTAZ|') === 0) return '';
+            const want = String(canvas.__code || '');
+            if (want && txt === want) return '';
             return 'الكود مش مقروء';
         } catch (error) {
             return 'تعذر اختبار الكود';
