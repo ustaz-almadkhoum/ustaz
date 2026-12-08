@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d0d">
+<meta name="robots" content="noindex">
+<title>لعبة النعت الحقيقي والسببي — منصة الأستاذ محمد المدخوم</title>
+<link rel="icon" href="9-icon.png">
+<style>
+:root{
+  --page:#fdf8ef; --ink:#14100c; --ink2:#5b5045; --hair:#e6d6b0;
+  --red:#c8102e; --gold:#d4af37; --black:#0d0d0d; --ok:#1c7a4a; --bad:#b3261e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%;
+  font-family:"Geeza Pro","Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+  color:var(--ink);background-color:#0b0b0b;-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:radial-gradient(120% 150% at 50% 0%,rgba(200,16,46,.22),rgba(0,0,0,0) 55%),url(10-smoke.jpg);
+  background-size:cover,cover;background-position:center,center;background-repeat:no-repeat,no-repeat}
+.wrap{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:12px 10px 26px}
+.sheet{background:var(--page);border:1px solid var(--gold);border-radius:18px;
+  box-shadow:0 18px 48px rgba(0,0,0,.5);padding:12px 12px 14px}
+.brandbar{margin-bottom:12px;border-radius:12px;border:1px solid rgba(212,175,55,.55);
+  background:#040405;overflow:hidden}
+.brandbar img{display:block;width:100%;height:auto;max-height:118px;object-fit:cover;object-position:center 30%}
+
+.head{text-align:center;padding:0 2px 10px}
+.head h1{margin:0;font-size:22px;line-height:1.4}
+.head p{margin:4px 0 0;color:var(--ink2);font-size:13px}
+
+.rule{background:#fff;border:1px solid var(--hair);border-radius:12px;padding:10px 12px;
+  font-size:13px;line-height:1.95;color:var(--ink2);margin-bottom:12px}
+.rule b{color:var(--red)}
+
+.lvl{display:block;width:100%;text-align:right;background:#fff;border:1px solid var(--hair);
+  border-radius:14px;padding:12px 14px;margin-bottom:10px;font:inherit;color:var(--ink);
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.lvl:hover,.lvl:focus-visible{border-color:var(--gold);outline:none}
+.lvl .t{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15.5px;line-height:1.6}
+.lvl .d{display:block;color:var(--ink2);font-size:12.5px;margin-top:5px;line-height:1.75}
+.num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
+  border-radius:50%;background:var(--red);color:#fff;font-size:13px;font-weight:700;flex:none}
+
+.tip{font-size:11.5px;color:var(--ink2);text-align:center;line-height:1.8;margin-top:6px}
+
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  font-size:12.5px;color:var(--ink2);margin-bottom:8px}
+.chip{background:var(--black);color:#fff;border-radius:999px;padding:4px 11px;font-size:12px;white-space:nowrap}
+.timewrap{height:8px;background:#efe4cc;border-radius:999px;overflow:hidden;margin-bottom:14px}
+.timefill{height:100%;width:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--gold),var(--red));transition:width .1s linear}
+
+.q{margin:0 0 9px;font-size:13.5px;color:var(--ink2);text-align:center}
+.sent{background:#fff;border:1px solid var(--hair);border-radius:14px;padding:14px 10px;
+  margin-bottom:12px;font-size:20px;line-height:2.2;text-align:center}
+.sent--tap{padding:10px 6px}
+.wd{display:inline-block;margin:3px 2px;padding:6px 10px;min-height:42px;font:inherit;font-size:19px;
+  color:var(--ink);background:var(--page);border:1px solid var(--hair);border-radius:10px;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.wd:hover,.wd:focus-visible{border-color:var(--gold);outline:none}
+.wd.is-right{background:#eaf6ee;border-color:var(--ok);color:#14532d;font-weight:700}
+.wd.is-wrong{background:#fdeceb;border-color:var(--bad);color:#7f1d1d}
+.wd[disabled]{cursor:default;opacity:1}
+.hl{color:var(--red);font-weight:700;border-bottom:2px solid var(--gold);padding-bottom:1px}
+
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.opt{min-height:54px;border:0;border-radius:12px;background:var(--red);color:#fff;
+  font:inherit;font-weight:700;font-size:16px;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.opt--alt{background:var(--black)}
+.opt:hover{filter:brightness(1.07)}
+.opt.is-right{background:var(--ok)}
+.opt.is-wrong{background:var(--bad)}
+.opt[disabled]{cursor:default;opacity:.45}
+.opt.is-right[disabled],.opt.is-wrong[disabled]{opacity:1}
+
+.fb{border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.95;margin-bottom:10px}
+.fb.ok{background:#eaf6ee;border:1px solid #bfe0cb;color:#14532d}
+.fb.no{background:#fdeceb;border:1px solid #f2c8c4;color:#7f1d1d}
+.fb b{display:block;margin-bottom:2px;font-size:14px}
+
+.btn{display:block;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--gold);
+  color:#23180a;font:inherit;font-weight:700;font-size:16px;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn:hover{filter:brightness(1.05)}
+.btn--dark{background:var(--black);color:#fff;margin-top:10px}
+.btn--ghost{background:#fff;color:var(--ink);border:1px solid var(--hair);margin-top:10px;font-weight:600}
+
+.res{text-align:center;padding:4px 2px 2px}
+.res h2{margin:2px 0 8px;font-size:19px}
+.stars{font-size:30px;letter-spacing:6px;color:var(--gold);line-height:1.2}
+.big{font-size:42px;font-weight:800;color:var(--red);line-height:1.1;margin:6px 0 2px}
+.big small{font-size:16px;color:var(--ink2);font-weight:600}
+.detail{color:var(--ink2);font-size:13px;line-height:1.9;margin:6px 0 12px}
+.msg{font-size:14.5px;line-height:1.9;margin:0 0 14px}
+
+.foot{margin-top:14px;text-align:center;font-size:11.5px;color:#8a7f70;line-height:1.9}
+.foot a{color:var(--red);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="sheet">
+    <div class="brandbar"><img src="8-header-custom.jpg" alt="المتنبي في اللغة العربية — الأستاذ محمد المدخوم"></div>
+    <main id="app"><div class="empty" style="text-align:center;color:#5b5045;padding:20px">جارٍ التحميل…</div></main>
+    <div class="foot">أ. محمد المدخوم — المتنبي في اللغة العربية<br><a href="/">رجوع للمنصة</a></div>
+  </div>
+</div>
+<script>
+(function () {
+  var ITEMS = {"1":[{"words":["جَاءَ","الطَّالِبُ","الْمُجْتَهِدُ."],"n":2,"type":"حقيقي","why":"«الْمُجْتَهِدُ» نعت حقيقي؛ لأنه يطابق منعوته «الطَّالِبُ» في الإعراب (الرفع) والتعريف والعدد (المفرد) والنوع (المذكر).","eraab":["فعل ماضٍ مبني على الفتح.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة.","نعت مرفوع وعلامة رفعه الضمة الظاهرة، وهو نعت حقيقي."]},{"words":["قَرَأْتُ","أَمْسِ","كِتَابًا","مُفِيدًا."],"n":3,"type":"حقيقي","why":"«مُفِيدًا» نعت حقيقي؛ يطابق «كِتَابًا» في النصب والتنكير والإفراد والتذكير.","eraab":["فعل ماضٍ مبني على السكون لاتصاله بتاء الفاعل، والتاء ضمير متصل مبني في محل رفع فاعل.","ظرف زمان مبني على الكسر في محل نصب.","مفعول به منصوب وعلامة نصبه الفتحة الظاهرة.","نعت منصوب وعلامة نصبه الفتحة الظاهرة، وهو نعت حقيقي."]},{"words":["رَأَيْتُ","الْحَدِيقَةَ","الْجَمِيلَ","مَنْظَرُهَا."],"n":2,"type":"سببي","why":"«الْجَمِيلَ» نعت سببي؛ يطابق «الْحَدِيقَةَ» في النصب والتعريف والإفراد، ويطابق «مَنْظَرُهَا» في التذكير، ورفع اسمًا ظاهرًا بعده.","eraab":["فعل ماضٍ مبني على السكون لاتصاله بتاء الفاعل، والتاء ضمير متصل مبني في محل رفع فاعل.","مفعول به منصوب وعلامة نصبه الفتحة الظاهرة.","نعت منصوب وعلامة نصبه الفتحة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["فِي","الْمَكْتَبَةِ","شَاهَدْتُ","الْفَتَيَاتِ","الْمُجْتَهِدَاتِ."],"n":4,"type":"حقيقي","why":"«الْمُجْتَهِدَاتِ» نعت حقيقي؛ يطابق «الْفَتَيَاتِ» في النصب والتعريف والجمع والتأنيث، وعلامة نصبه الكسرة نيابة عن الفتحة.","eraab":["حرف جر مبني على السكون.","اسم مجرور بفي وعلامة جره الكسرة الظاهرة، والجار والمجرور متعلق بالفعل «شَاهَدْتُ».","فعل ماضٍ مبني على السكون لاتصاله بتاء الفاعل، والتاء ضمير متصل مبني في محل رفع فاعل.","مفعول به منصوب وعلامة نصبه الكسرة نيابة عن الفتحة لأنه جمع مؤنث سالم.","نعت منصوب وعلامة نصبه الكسرة نيابة عن الفتحة لأنه جمع مؤنث سالم، وهو نعت حقيقي."]},{"words":["أَحْبَبْتُ","فِي","صِغَرِي","الْمُعَلِّمِينَ","الْمُخْلِصِينَ."],"n":4,"type":"حقيقي","why":"«الْمُخْلِصِينَ» نعت حقيقي؛ يطابق «الْمُعَلِّمِينَ» في النصب والتعريف والجمع والتذكير، وعلامة نصبه الياء.","eraab":["فعل ماضٍ مبني على السكون لاتصاله بتاء الفاعل، والتاء ضمير متصل مبني في محل رفع فاعل.","حرف جر مبني على السكون.","اسم مجرور بفي وعلامة جره الكسرة الظاهرة، وهو مضاف، والياء ضمير متصل مبني في محل جر مضاف إليه، والجار والمجرور متعلق بالفعل «أَحْبَبْتُ».","مفعول به منصوب وعلامة نصبه الياء لأنه جمع مذكر سالم.","نعت منصوب وعلامة نصبه الياء لأنه جمع مذكر سالم، وهو نعت حقيقي."]},{"words":["يُعْجِبُنِي","الطَّالِبُ","الْمُؤَدَّبُ","سُلُوكُهُ."],"n":2,"type":"سببي","why":"«الْمُؤَدَّبُ» نعت سببي؛ يطابق «الطَّالِبُ» في الرفع والتعريف والإفراد، ورفع اسمًا ظاهرًا بعده هو «سُلُوكُهُ».","eraab":["فعل مضارع مرفوع وعلامة رفعه الضمة الظاهرة، والنون للوقاية، والياء ضمير متصل مبني في محل نصب مفعول به.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة.","نعت مرفوع وعلامة رفعه الضمة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["أُعْجِبْتُ","بِالْفَتَاةِ","الْمُشْرِقِ","وَجْهُهَا."],"n":2,"type":"سببي","why":"«الْمُشْرِقِ» نعت سببي؛ يطابق «الْفَتَاةِ» في الجر والتعريف والإفراد، ويطابق «وَجْهُهَا» في التذكير، ورفع اسمًا ظاهرًا بعده.","eraab":["فعل ماضٍ مبني على السكون لاتصاله بتاء الفاعل، والتاء ضمير متصل مبني في محل رفع فاعل.","الباء حرف جر مبني على الكسر، والفتاةِ اسم مجرور بالباء وعلامة جره الكسرة الظاهرة.","نعت مجرور وعلامة جره الكسرة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["سَافَرَ","صَبَاحًا","الطَّالِبَانِ","الْمُتَفَوِّقَانِ."],"n":3,"type":"حقيقي","why":"«الْمُتَفَوِّقَانِ» نعت حقيقي؛ يطابق «الطَّالِبَانِ» في الرفع والتعريف والتثنية والتذكير، وعلامة رفعه الألف.","eraab":["فعل ماضٍ مبني على الفتح.","ظرف زمان منصوب وعلامة نصبه الفتحة الظاهرة.","فاعل مرفوع وعلامة رفعه الألف لأنه مثنى.","نعت مرفوع وعلامة رفعه الألف لأنه مثنى، وهو نعت حقيقي."]}],"2":[{"words":["هَذِهِ","بِنْتٌ","مُهَذَّبَةٌ."],"n":2,"type":"حقيقي","why":"«مُهَذَّبَةٌ» نعت حقيقي؛ يطابق منعوته «بِنْتٌ» في الرفع والتنكير والإفراد والتأنيث.","eraab":["اسم إشارة مبني على السكون في محل رفع مبتدأ، والهاء للتنبيه.","خبر مرفوع وعلامة رفعه الضمة الظاهرة.","نعت مرفوع وعلامة رفعه الضمة الظاهرة، وهو نعت حقيقي."]},{"words":["هَذِهِ","بِنْتٌ","مُهَذَّبٌ","خُلُقُهَا."],"n":2,"type":"سببي","why":"«مُهَذَّبٌ» نعت سببي؛ يطابق «بِنْتٌ» في الرفع والتنكير والإفراد، وجاء مذكرًا ليطابق «خُلُقُهَا» في النوع، ورفع اسمًا ظاهرًا بعده.","eraab":["اسم إشارة مبني على السكون في محل رفع مبتدأ، والهاء للتنبيه.","خبر مرفوع وعلامة رفعه الضمة الظاهرة.","نعت مرفوع وعلامة رفعه الضمة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["أَعْجَبَنِي","الرَّجُلُ","الْكَرِيمُ","خُلُقُهُ."],"n":2,"type":"سببي","why":"«الْكَرِيمُ» نعت سببي؛ يطابق «الرَّجُلُ» في الرفع والتعريف والإفراد، ورفع بعده «خُلُقُهُ» فاعلًا.","eraab":["فعل ماضٍ مبني على الفتح، والنون للوقاية، والياء ضمير متصل مبني في محل نصب مفعول به.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة.","نعت مرفوع وعلامة رفعه الضمة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["كَرَّمَ","الْمُدِيرُ","الطُّلَّابَ","النَّاجِحِينَ."],"n":3,"type":"حقيقي","why":"«النَّاجِحِينَ» نعت حقيقي؛ يطابق «الطُّلَّابَ» في النصب والتعريف والجمع والتذكير، وعلامة نصبه الياء.","eraab":["فعل ماضٍ مبني على الفتح.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة.","مفعول به منصوب وعلامة نصبه الفتحة الظاهرة.","نعت منصوب وعلامة نصبه الياء لأنه جمع مذكر سالم، وهو نعت حقيقي."]},{"words":["نَظَرْتُ","إِلَى","الْبَيْتِ","الْمُرْتَفِعِ","سُورُهُ."],"n":3,"type":"سببي","why":"«الْمُرْتَفِعِ» نعت سببي؛ يطابق «الْبَيْتِ» في الجر والتعريف والإفراد، ورفع بعده «سُورُهُ» فاعلًا.","eraab":["فعل ماضٍ مبني على السكون لاتصاله بتاء الفاعل، والتاء ضمير متصل مبني في محل رفع فاعل.","حرف جر مبني على السكون.","اسم مجرور بإلى وعلامة جره الكسرة الظاهرة.","نعت مجرور وعلامة جره الكسرة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["تَسَابَقَ","الْعَدَّاءَانِ","السَّرِيعَانِ."],"n":2,"type":"حقيقي","why":"«السَّرِيعَانِ» نعت حقيقي؛ يطابق «الْعَدَّاءَانِ» في الرفع والتعريف والتثنية والتذكير، وعلامة رفعه الألف.","eraab":["فعل ماضٍ مبني على الفتح.","فاعل مرفوع وعلامة رفعه الألف لأنه مثنى.","نعت مرفوع وعلامة رفعه الألف لأنه مثنى، وهو نعت حقيقي."]},{"words":["فِي","الْقَرْيَةِ","بَيْتٌ","وَاسِعَةٌ","سَاحَتُهُ."],"n":3,"type":"سببي","why":"«وَاسِعَةٌ» نعت سببي؛ يطابق «بَيْتٌ» في الرفع والتنكير والإفراد، وجاء مؤنثًا ليطابق «سَاحَتُهُ» في النوع، ورفع اسمًا ظاهرًا بعده.","eraab":["حرف جر مبني على السكون.","اسم مجرور بفي وعلامة جره الكسرة الظاهرة، والجار والمجرور خبر مقدم.","مبتدأ مؤخر مرفوع وعلامة رفعه الضمة الظاهرة.","نعت مرفوع وعلامة رفعه الضمة الظاهرة، وهو نعت سببي.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة (فاعل النعت السببي)، وهو مضاف، والهاء ضمير متصل مبني في محل جر مضاف إليه."]},{"words":["زَرَعَ","الْفَلَّاحُ","شَجَرَتَيْنِ","مُثْمِرَتَيْنِ."],"n":3,"type":"حقيقي","why":"«مُثْمِرَتَيْنِ» نعت حقيقي؛ يطابق «شَجَرَتَيْنِ» في النصب والتنكير والتثنية والتأنيث، وعلامة نصبه الياء.","eraab":["فعل ماضٍ مبني على الفتح.","فاعل مرفوع وعلامة رفعه الضمة الظاهرة.","مفعول به منصوب وعلامة نصبه الياء لأنه مثنى.","نعت منصوب وعلامة نصبه الياء لأنه مثنى، وهو نعت حقيقي."]}]};
+  var NQ = 8, PER_Q = 30, BASE = 10, BONUS = 5, MAX = NQ * (BASE + BONUS);
+  var app = document.getElementById('app');
+  var st = { lv: 1, i: 0, score: 0, right: 0, answered: false, left: PER_Q, tid: null };
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function clean(w) { return String(w).replace(/[.،؛]+$/, ''); }
+  function lvName(lv) { return lv === 1 ? 'المستوى الأول' : 'المستوى الثاني'; }
+
+  function stopTimer() { if (st.tid) { clearInterval(st.tid); st.tid = null; } }
+
+  function renderStart() {
+    stopTimer();
+    app.innerHTML =
+      '<div class="head"><h1>لعبة النعت</h1><p>النعت الحقيقي والنعت السببي</p></div>' +
+      '<div class="rule">' +
+        '<b>النعت الحقيقي:</b> يطابق منعوته في الإعراب، والتعريف والتنكير، والعدد، والنوع.<br>' +
+        '<b>النعت السببي:</b> يطابق منعوته في الإعراب، والتعريف والتنكير، والعدد، ويطابق ما بعده في النوع، ويرفع اسمًا ظاهرًا بعده.' +
+      '</div>' +
+      '<button class="lvl" data-lv="1"><span class="t"><span class="num">1</span> المستوى الأول: اضغط على النعت</span>' +
+        '<span class="d">8 جمل، في كل جملة نعت واحد. اضغط على الكلمة التي تراها نعتًا.</span></button>' +
+      '<button class="lvl" data-lv="2"><span class="t"><span class="num">2</span> المستوى الثاني: حقيقي أم سببي؟</span>' +
+        '<span class="d">8 جمل، النعت ملوّن بالأحمر. اختر نوعه: حقيقي أم سببي.</span></button>' +
+      '<div class="tip">كل سؤال له 30 ثانية. الإجابة الصحيحة 10 نقاط، و5 نقاط زيادة لو جاوبت في أول 15 ثانية.</div>';
+
+    var btns = app.querySelectorAll('.lvl');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener('click', function () {
+        startLevel(parseInt(this.getAttribute('data-lv'), 10));
+      });
+    }
+  }
+
+  function startLevel(lv) {
+    st.lv = lv; st.i = 0; st.score = 0; st.right = 0;
+    renderQuestion();
+  }
+
+  function renderQuestion() {
+    stopTimer();
+    st.answered = false;
+    st.left = PER_Q;
+    var it = ITEMS[st.lv][st.i];
+    var body = '', k;
+
+    if (st.lv === 1) {
+      for (k = 0; k < it.words.length; k++) {
+        body += '<button class="wd" data-i="' + k + '">' + esc(it.words[k]) + '</button>';
+      }
+    } else {
+      for (k = 0; k < it.words.length; k++) {
+        body += (k === it.n ? '<span class="hl">' + esc(it.words[k]) + '</span>' : esc(it.words[k])) + ' ';
+      }
+    }
+
+    app.innerHTML =
+      '<div class="bar"><span>' + lvName(st.lv) + ' · سؤال ' + (st.i + 1) + ' من ' + NQ + '</span>' +
+        '<span class="chip">النقاط: ' + st.score + '</span></div>' +
+      '<div class="timewrap"><div class="timefill" id="tf"></div></div>' +
+      '<p class="q">' + (st.lv === 1 ? 'اضغط على النعت في الجملة' : 'ما نوع النعت الملوّن؟') + '</p>' +
+      '<div class="sent' + (st.lv === 1 ? ' sent--tap' : '') + '">' + body + '</div>' +
+      (st.lv === 2 ?
+        '<div class="opts"><button class="opt" data-t="حقيقي">نعت حقيقي</button>' +
+        '<button class="opt opt--alt" data-t="سببي">نعت سببي</button></div>' : '') +
+      '<div id="fb"></div><div id="nx"></div>';
+
+    if (st.lv === 1) {
+      var wds = app.querySelectorAll('.wd');
+      for (k = 0; k < wds.length; k++) {
+        wds[k].addEventListener('click', function () {
+          if (st.answered) return;
+          var idx = parseInt(this.getAttribute('data-i'), 10);
+          answer(idx === ITEMS[st.lv][st.i].n, this, false);
+        });
+      }
+    } else {
+      var opts = app.querySelectorAll('.opt');
+      for (k = 0; k < opts.length; k++) {
+        opts[k].addEventListener('click', function () {
+          if (st.answered) return;
+          answer(this.getAttribute('data-t') === ITEMS[st.lv][st.i].type, this, false);
+        });
+      }
+    }
+
+    paintTimer();
+    st.tid = setInterval(function () {
+      if (st.answered) { stopTimer(); return; }
+      st.left -= 0.1;
+      if (st.left <= 0) {
+        st.left = 0;
+        paintTimer();
+        answer(false, null, true);
+        return;
+      }
+      paintTimer();
+    }, 100);
+  }
+
+  function paintTimer() {
+    var tf = document.getElementById('tf');
+    if (tf) tf.style.width = Math.max(0, (st.left / PER_Q) * 100).toFixed(1) + '%';
+  }
+
+  function answer(correct, clicked, timedOut) {
+    if (st.answered) return;
+    st.answered = true;
+    stopTimer();
+
+    var it = ITEMS[st.lv][st.i];
+    var pts = 0;
+    if (correct) {
+      pts = BASE + (st.left >= 15 ? BONUS : 0);
+      st.score += pts;
+      st.right += 1;
+    }
+
+    var k, wds, opts;
+    if (st.lv === 1) {
+      wds = app.querySelectorAll('.wd');
+      for (k = 0; k < wds.length; k++) {
+        wds[k].disabled = true;
+        if (k === it.n) wds[k].className = 'wd is-right';
+        else if (clicked && wds[k] === clicked) wds[k].className = 'wd is-wrong';
+      }
+    } else {
+      opts = app.querySelectorAll('.opt');
+      for (k = 0; k < opts.length; k++) {
+        var t = opts[k].getAttribute('data-t');
+        if (t === it.type) opts[k].className = 'opt is-right';
+        else if (clicked && opts[k] === clicked) opts[k].className = 'opt is-wrong';
+        opts[k].disabled = true;
+      }
+    }
+
+    var naat = clean(it.words[it.n]);
+    var title, extra = '';
+    if (correct) {
+      title = 'إجابة صحيحة! +' + pts + ' نقطة';
+    } else if (timedOut) {
+      title = 'انتهى الوقت';
+      extra = (st.lv === 1 ? 'النعت هو «' + naat + '». ' : '«' + naat + '» نعت ' + it.type + '. ');
+    } else {
+      title = 'إجابة غير صحيحة';
+      extra = (st.lv === 1 ? 'النعت هو «' + naat + '». ' : '«' + naat + '» نعت ' + it.type + '. ');
+    }
+
+    document.getElementById('fb').innerHTML =
+      '<div class="fb ' + (correct ? 'ok' : 'no') + '"><b>' + title + '</b>' + extra + esc(it.why) + '</div>';
+
+    var last = st.i === NQ - 1;
+    var nx = document.getElementById('nx');
+    nx.innerHTML = '<button class="btn" id="nextbtn">' + (last ? 'شوف النتيجة' : 'السؤال التالي') + '</button>';
+    document.getElementById('nextbtn').addEventListener('click', function () {
+      if (last) { renderResult(); return; }
+      st.i += 1;
+      renderQuestion();
+    });
+  }
+
+  function renderResult() {
+    stopTimer();
+    var pct = st.score / MAX;
+    var stars = pct >= 0.9 ? 3 : pct >= 0.7 ? 2 : pct >= 0.5 ? 1 : 0;
+    var msg = stars === 3 ? 'ما شاء الله! إجادة تامة.' :
+              stars === 2 ? 'جيد جدًّا، قرّبت من الإتقان.' :
+              stars === 1 ? 'بداية كويسة، راجع القاعدة والعب تاني.' :
+                            'راجع القاعدة كويس وجرّب تاني.';
+    var starTxt = '';
+    for (var s = 0; s < 3; s++) starTxt += (s < stars ? '★' : '☆');
+
+    var otherLv = st.lv === 1 ? 2 : 1;
+    app.innerHTML =
+      '<div class="res">' +
+        '<h2>خلصت ' + lvName(st.lv) + '</h2>' +
+        '<div class="stars">' + starTxt + '</div>' +
+        '<div class="big">' + st.score + '<small> / ' + MAX + '</small></div>' +
+        '<div class="detail">صح ' + st.right + ' من ' + NQ + ' جمل</div>' +
+        '<p class="msg">' + msg + '</p>' +
+        '<button class="btn" id="again">العب تاني</button>' +
+        '<button class="btn btn--dark" id="other">' + lvName(otherLv) + '</button>' +
+        '<button class="btn btn--ghost" id="home">الرئيسية</button>' +
+      '</div>';
+
+    document.getElementById('again').addEventListener('click', function () { startLevel(st.lv); });
+    document.getElementById('other').addEventListener('click', function () { startLevel(otherLv); });
+    document.getElementById('home').addEventListener('click', renderStart);
+  }
+
+  renderStart();
+})();
+</script>
+</body>
+</html>
