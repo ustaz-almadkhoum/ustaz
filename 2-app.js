@@ -1164,20 +1164,20 @@
         const games = [
             { href: 'naat-game.html', letter: 'ن',
               title: 'لعبة النعت الحقيقي والسببي',
-              desc: '3 جولات و60 سؤالًا، ونتيجتك بتتسجل باسمك' },
+              desc: 'متوقفة مؤقتًا للتحديث — هترجع قريب بإذن الله' },
             { href: 'moshtaqqat-game.html', letter: 'م',
               title: 'لعبة المشتقات والمصادر',
-              desc: 'اسم التفضيل · الزمان والمكان · المصادر · اسم المفعول — 4 جولات و60 سؤالًا' }
+              desc: 'متوقفة مؤقتًا للتحديث — هترجع قريب بإذن الله' }
         ];
         return games.map(function (g) {
             return '<a class="gamecard" href="' + g.href + '" style="display:flex;align-items:center;gap:11px;text-decoration:none;' +
-                'background:linear-gradient(135deg,#0d0d0d 0%,#3a0812 100%);border:1px solid #d4af37;border-radius:14px;' +
+                'background:linear-gradient(135deg,#0d0d0d 0%,#2a1013 100%);border:1px solid rgba(212,175,55,.45);border-radius:14px;' +
                 'padding:12px 13px;margin:0 0 12px;color:#fdf8ef">' +
-                '<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#c8102e;display:flex;' +
+                '<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#6b0a18;display:flex;' +
                 'align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff">' + g.letter + '</span>' +
                 '<span style="flex:1;min-width:0"><b style="display:block;font-size:15px;margin-bottom:3px">' + g.title + '</b>' +
-                '<span style="display:block;font-size:11.5px;line-height:1.7;color:#e6d6b0">' + g.desc + '</span></span>' +
-                '<span style="flex:none;color:#d4af37;font-size:20px">‹</span></a>';
+                '<span style="display:block;font-size:11.5px;line-height:1.7;color:#f0c9a0">' + g.desc + '</span></span>' +
+                '<span style="flex:none;background:#c8102e;color:#fff;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap">متوقفة</span></a>';
         }).join('');
     }
 
