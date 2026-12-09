@@ -1055,6 +1055,7 @@
     }
 
     const CONTENT_BUCKET = 'content';
+    const CARDS_BUCKET = 'cards';
 
     function contentPrefix(secId, grade, subject) {
         const gi = GRADES.indexOf(grade);
@@ -4170,12 +4171,12 @@
 
     async function uploadCard(blob) {
         const token = cardToken();
-        const path = 'cards/' + token + '.png';
-        const res = await sb.storage.from('photos').upload(path, blob, { contentType: 'image/png', upsert: false });
+        const path = token + '.png';
+        const res = await sb.storage.from(CARDS_BUCKET).upload(path, blob, { contentType: 'image/png', upsert: false });
         if (res && res.error) throw res.error;
-        /* البكت بقى خاص: بنعمل رابط موقع مؤقت (7 أيام) بدل الرابط العام */
-        const sig = await sb.storage.from('photos').createSignedUrl(path, 604800);
-        const url = sig && sig.data ? sig.data.signedUrl : '';
+        /* بكت الكروت عام للقراءة بالمسار بس (مفيش ليستة): الرابط دائم ومش بيخلص */
+        const pub = sb.storage.from(CARDS_BUCKET).getPublicUrl(path);
+        const url = pub && pub.data ? pub.data.publicUrl : '';
         if (!url) throw new Error('no url');
         return url;
     }
