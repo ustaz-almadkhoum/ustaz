@@ -1273,6 +1273,47 @@
         }
     }
 
+    async function fetchExamResults() {
+        state.examResults = [];
+        state.examResultsError = '';
+        try {
+            const r = await sb.rpc('staff_exam_results');
+            if (r && r.error) { state.examResultsError = String(r.error.message || r.error); return; }
+            state.examResults = (r && Array.isArray(r.data)) ? r.data : [];
+        } catch (e) {
+            state.examResultsError = String((e && e.message) || e);
+        }
+    }
+
+    function examResultsHtml() {
+        const list = (state.examResults || []).filter(function (x) { return x.mcq_score !== null && x.mcq_score !== undefined; });
+        if (state.examResultsError) {
+            return '<h3 class="sub">نتايج الامتحانات</h3><div class="msg msg--err">مش عرفنا نجيب نتايج الامتحانات: ' + esc(state.examResultsError) + '</div>';
+        }
+        if (!list.length) return '';
+        const withExits = list.filter(function (x) { return (x.exits || 0) > 0; }).length;
+        return '<h3 class="sub">نتايج الامتحانات</h3>' +
+            '<div class="stats">' +
+                '<div class="stat"><div class="n">' + list.length + '</div><div class="l">تسليم</div></div>' +
+                '<div class="stat"><div class="n">' + withExits + '</div><div class="l">فيهم خروج من الصفحة</div></div>' +
+            '</div>' +
+            list.map(function (x) {
+                const ex = x.exits || 0;
+                const exitPill = ex > 0
+                    ? '<span class="pill pill--late">خرج ' + ex + ' مرة</span>'
+                    : '<span class="pill pill--ok">مخرجش</span>';
+                const overPill = x.over_time ? ' <span class="pill pill--late">خلص وقته</span>' : '';
+                const secs = x.seconds || 0;
+                const mins = Math.floor(secs / 60), rem = secs % 60;
+                const timeTxt = (mins ? mins + ' د ' : '') + rem + ' ث';
+                return '<div class="card">' +
+                    '<b>' + esc(x.student_name || '') + '</b> ' + exitPill + overPill +
+                    '<div class="meta">' + esc(x.grade || '') + ' · ' + esc(x.branch || 'من غير مقر') + ' · ' + esc(fmtDate(x.created_at)) + '</div>' +
+                    '<div class="meta">اختر <b>' + (x.mcq_score || 0) + ' / ' + (x.mcq_max || 0) + '</b> · مقالي ' + (x.essay_max || 0) + ' درجة (تصحيح الأستاذ) · الوقت ' + timeTxt + '</div>' +
+                '</div>';
+            }).join('');
+    }
+
     function gameLabel(g) {
         if (g === 'naat') return 'لعبة النعت';
         if (g === 'moshtaqqat') return 'المشتقات والمصادر';
@@ -1296,14 +1337,15 @@
 
     function viewResults() {
         if (!canSeeResults()) return resultsRefusal();
+        const examHtml = examResultsHtml();
         if (state.gameResultsError) {
             const refused = /not authorized|not_authorized|permission denied|42501/i.test(state.gameResultsError);
             return refused ? resultsRefusal()
-                : '<h2 class="title">عرض النتائج</h2><div class="msg msg--err">مش عرفنا نجيب النتائج: ' + esc(state.gameResultsError) + '</div>';
+                : '<h2 class="title">عرض النتائج</h2>' + examHtml + '<div class="msg msg--err">مش عرفنا نجيب نتائج الألعاب: ' + esc(state.gameResultsError) + '</div>';
         }
         const all = state.gameResults || [];
         const refreshBtn = '<button class="btn btn--ghost btn--full" data-act="res-refresh" style="margin-top:10px">تحديث</button>';
-        if (!all.length) return '<h2 class="title">عرض النتائج</h2><div class="empty">مفيش محاولات لسه.</div>' + refreshBtn;
+        if (!all.length) return '<h2 class="title">عرض النتائج</h2>' + examHtml + '<div class="empty">مفيش محاولات ألعاب لسه.</div>' + refreshBtn;
 
         const branches = [];
         all.forEach(function (x) { const b = x.branch || 'من غير مقر'; if (branches.indexOf(b) < 0) branches.push(b); });
@@ -1325,6 +1367,8 @@
         const bSel = state.resultsBranch || '';
 
         return '<h2 class="title">عرض النتائج</h2>' +
+            examHtml +
+            '<h3 class="sub">نتايج الألعاب</h3>' +
             '<div class="stats">' +
                 '<div class="stat"><div class="n">' + list.length + '</div><div class="l">محاولة</div></div>' +
                 '<div class="stat"><div class="n">' + Object.keys(names).length + '</div><div class="l">طالب</div></div>' +
@@ -1373,7 +1417,7 @@
         const bs = document.getElementById('resb');
         if (bs) bs.addEventListener('change', function () { state.resultsBranch = bs.value || ''; renderResultsView(); });
         document.querySelectorAll('[data-act="res-refresh"]').forEach(function (btn) {
-            btn.addEventListener('click', async function () { await fetchGameResults(); renderResultsView(); });
+            btn.addEventListener('click', async function () { await fetchGameResults(); await fetchExamResults(); renderResultsView(); });
         });
     }
 
@@ -1812,7 +1856,7 @@
             if (state.view === 'linklog') { await fetchStudents(); await fetchLinkAttempts(); }
             if (state.view === 'search') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'files') { await fetchFiles(); }
-            if (state.view === 'results') { await fetchGameResults(); }
+            if (state.view === 'results') { await fetchGameResults(); await fetchExamResults(); }
             if (state.view === 'content') { await loadExams(); }
         } catch (error) {
             box.innerHTML = '<div class="msg msg--err">' + esc(errText(error)) + '</div>';
