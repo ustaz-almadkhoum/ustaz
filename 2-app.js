@@ -1178,10 +1178,10 @@
 
     function gameCardHtml() {
         const games = [
-            { href: 'naat-game.html?v=1796767952', letter: 'ن',
+            { href: 'naat-game.html?v=1797363794', letter: 'ن',
               title: 'لعبة النعت الحقيقي والسببي',
               desc: '٣ جولات · ٦٠ سؤال · الدخول بكود الكارت' },
-            { href: 'moshtaqqat-game.html?v=1796767952', letter: 'م',
+            { href: 'moshtaqqat-game.html?v=1797363794', letter: 'م',
               title: 'لعبة المشتقات والمصادر',
               desc: '٤ جولات · ٦٠ سؤال · الدخول بكود الكارت' }
         ];
