@@ -114,7 +114,7 @@ textarea:focus{outline:none;border-color:var(--gold)}
   var SB_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
   var EXAM_ID = new URLSearchParams(location.search).get('e') || '';
 
-  var state = { exam: null, ident: null, answers: {}, startedAt: null, deadline: 0, timer: null, submitting: false, exits: 0, active: false };
+  var state = { exam: null, ident: null, answers: {}, startedAt: null, deadline: 0, timer: null, submitting: false, exits: 0, active: false, starting: false, lastExitAt: 0, needResubmit: false };
   var sb = window.supabase.createClient(SB_URL, SB_KEY);
 
   function $(id) { return document.getElementById(id); }
@@ -126,6 +126,58 @@ textarea:focus{outline:none;border-color:var(--gold)}
   function arNum(n) {
     var d = '٠١٢٣٤٥٦٧٨٩';
     return String(n).replace(/[0-9]/g, function (c) { return d[+c]; });
+  }
+
+  function draftKey() {
+    return 'ustaz_exam_v1:' + EXAM_ID + ':' + ((state.ident && state.ident.code) || '');
+  }
+  function saveDraft() {
+    if (!state.ident || !state.ident.code) return;
+    try {
+      localStorage.setItem(draftKey(), JSON.stringify({ answers: state.answers, at: Date.now() }));
+      localStorage.setItem('ustaz_exam_last_code:' + EXAM_ID, state.ident.code);
+    } catch (e) {}
+  }
+  function loadDraftAnswers() {
+    try {
+      var raw = localStorage.getItem(draftKey());
+      if (!raw) return null;
+      var d = JSON.parse(raw);
+      return (d && d.answers) ? d.answers : null;
+    } catch (e) { return null; }
+  }
+  function clearDraft() {
+    try { localStorage.removeItem(draftKey()); } catch (e) {}
+  }
+  function applyDraft() {
+    var a = loadDraftAnswers();
+    if (!a) return 0;
+    var n = 0;
+    (state.exam.mcq || []).forEach(function (q, i) {
+      var k = q.number || (i + 1);
+      var v = a['m' + k];
+      if (v === undefined || v === null) return;
+      var lab = document.querySelector('#paper .opt[data-q="' + k + '"][data-o="' + v + '"]');
+      if (!lab) return;
+      var inp = lab.querySelector('input');
+      if (inp) inp.checked = true;
+      lab.classList.add('sel');
+      state.answers['m' + k] = v;
+      n++;
+    });
+    (state.exam.essay || []).forEach(function (q, i) {
+      (q.subs || []).forEach(function (sq, j) {
+        var v = a['e' + i + '_' + j];
+        if (!v) return;
+        var ta = document.getElementById('e' + i + '_' + j);
+        if (!ta) return;
+        ta.value = v;
+        state.answers['e' + i + '_' + j] = v;
+        n++;
+      });
+    });
+    updateProgress();
+    return n;
   }
 
   function mcqMax() { return (state.exam.mcq || []).reduce(function (a, q) { return a + (q.marks || 0); }, 0); }
@@ -170,6 +222,14 @@ textarea:focus{outline:none;border-color:var(--gold)}
     $('paper').classList.remove('hide');
     $('subbar').classList.remove('hide');
     $('totalq').textContent = arNum((e.mcq || []).length + subCount());
+    var restored = applyDraft();
+    if (restored > 0) {
+      var rb = document.createElement('span');
+      rb.className = 'badge';
+      rb.id = 'restored';
+      rb.textContent = 'رجّعنا إجاباتك المحفوظة (' + arNum(restored) + ')';
+      $('xbadges').appendChild(rb);
+    }
 
     $('paper').addEventListener('click', function (ev) {
       var lab = ev.target.closest ? ev.target.closest('.opt') : null;
@@ -180,11 +240,13 @@ textarea:focus{outline:none;border-color:var(--gold)}
       lab.classList.add('sel');
       state.answers['m' + qk] = parseInt(lab.getAttribute('data-o'), 10);
       updateProgress();
+      saveDraft();
     });
     $('paper').addEventListener('input', function (ev) {
       if (ev.target.tagName === 'TEXTAREA') {
         state.answers['e' + ev.target.id.slice(1)] = ev.target.value;
         updateProgress();
+        saveDraft();
       }
     });
   }
@@ -231,27 +293,50 @@ textarea:focus{outline:none;border-color:var(--gold)}
       p_exits: state.exits
     }).then(function (r) {
       var d = r && r.data;
+      var box = document.createElement('div');
+      box.className = 'done';
+      if (!d || !d.ok) {
+        state.submitting = false;
+        state.needResubmit = true;
+        state.active = true;
+        btn.disabled = false;
+        btn.textContent = 'تسليم الامتحان';
+        if (state.deadline > Date.now()) startTimer();
+        notice((d && d.reason === 'not_available') ? 'الامتحان مش متاح دلوقتي. كلّم الأستاذ.' : 'مش قادر أسجّل إجاباتك دلوقتي. إجاباتك محفوظة على جهازك — اضغط «تسليم الامتحان» تاني.');
+        return;
+      }
+      clearDraft();
       $('subbar').classList.add('hide');
       $('paper').classList.add('hide');
       $('gate').classList.add('hide');
-      var box = document.createElement('div');
-      box.className = 'done';
-      if (d && d.ok) {
+      {
         box.innerHTML = '<h2>' + (byExit ? 'اتسلّم تلقائيًا' : 'تم تسليم الامتحان') + '</h2>' +
           '<div class="score">' + arNum(d.mcq_score) + ' / ' + arNum(d.mcq_max) + '</div>' +
           '<p>دي درجتك في جزء «اختر» واتحسبت على السيرفر.<br>' +
           'الأسئلة المقالية (' + arNum(d.essay_max) + ' درجة) اتحفظت زي ما كتبتها وهتصحح من الأستاذ.</p>';
-      } else {
-        box.innerHTML = '<h2 style="color:#b3261e">التسليم ما تمّش</h2>' +
-          '<p>' + esc((d && d.reason === 'not_available') ? 'الامتحان مش متاح دلوقتي. كلّم الأستاذ.'
-            : 'مش قادر أسجّل إجاباتك دلوقتي. جرّب تاني بعد شوية.') + '</p>';
       }
       $('paper').parentNode.appendChild(box);
     }).catch(function () {
+      state.submitting = false;
+      state.needResubmit = true;
+      state.active = true;
       btn.disabled = false;
       btn.textContent = 'تسليم الامتحان';
-      alert('مش قادر أتصل بالمنصة دلوقتي. جرّب تاني.');
+      if (state.deadline > Date.now()) startTimer();
+      notice('النت قطع. إجاباتك محفوظة على جهازك — أول ما النت يرجع اضغط «تسليم الامتحان» تاني.');
     });
+  }
+
+  function notice(msg) {
+    var old = document.getElementById('notice');
+    if (old) old.remove();
+    var n = document.createElement('div');
+    n.id = 'notice';
+    n.textContent = msg;
+    n.style.cssText = 'position:fixed;left:12px;right:12px;bottom:70px;z-index:60;background:#0d0d0d;color:#fdf8ef;' +
+      'border:1px solid #d4af37;border-radius:12px;padding:11px 13px;font-size:13.5px;line-height:1.7;text-align:center';
+    document.body.appendChild(n);
+    setTimeout(function () { if (n.parentNode) n.remove(); }, 9000);
   }
 
   function showWarning(second) {
@@ -275,6 +360,10 @@ textarea:focus{outline:none;border-color:var(--gold)}
 
   function onLeave() {
     if (!state.active || state.submitting) return;
+    var now = Date.now();
+    if (now - state.lastExitAt < 6000) return;
+    state.lastExitAt = now;
+    saveDraft();
     state.exits += 1;
     try {
       sb.rpc('exam_log_exit', { p_exam: EXAM_ID, p_code: state.ident.code });
@@ -315,7 +404,7 @@ textarea:focus{outline:none;border-color:var(--gold)}
         el.textContent = 'خلص الوقت';
         if (!state.submitting) {
           state.submitting = true;
-          alert('خلص وقت الامتحان — بنسلّم إجاباتك اللي كتبتها دلوقتي.');
+          notice('خلص وقت الامتحان — بنسلّم إجاباتك اللي كتبتها دلوقتي.');
           finish(true);
         }
       }
@@ -325,16 +414,19 @@ textarea:focus{outline:none;border-color:var(--gold)}
   }
 
   function start() {
+    if (state.active || state.starting) return;
     var c = ($('scode').value || '').trim();
     gateError('');
     if (!c) { gateError('اكتب كود الكارت الأول.'); return; }
     var btn = $('start');
+    state.starting = true;
     btn.disabled = true;
     btn.textContent = 'بنتأكد من الكود…';
     sb.rpc('exam_get', { p_exam: EXAM_ID, p_code: c }).then(function (r) {
       btn.disabled = false;
       btn.textContent = 'ابدأ الامتحان';
       var d = r && r.data;
+      state.starting = false;
       if (!d || !d.ok) {
         var reason = (d && d.reason) || '';
         if (reason === 'already_done') gateError('انت سلّمت الامتحان ده قبل كده' + (d && d.mcq_score != null ? ' — درجتك ' + arNum(d.mcq_score) + ' من ' + arNum(d.mcq_max) : '') + '.');
@@ -355,9 +447,10 @@ textarea:focus{outline:none;border-color:var(--gold)}
       renderHead();
       renderPaper();
       state.active = true;
+      state.starting = false;
       startTimer();
-      document.addEventListener('visibilitychange', function () { if (document.hidden) onLeave(); });
     }).catch(function () {
+      state.starting = false;
       btn.disabled = false;
       btn.textContent = 'ابدأ الامتحان';
       gateError('مش قادر أتصل بالمنصة دلوقتي.');
@@ -369,6 +462,17 @@ textarea:focus{outline:none;border-color:var(--gold)}
       $('gate').innerHTML = '<h2>الامتحان مش موجود</h2><p>افتح الامتحان من صفحة المحتوى في المنصة.</p>';
       return;
     }
+    try {
+      var lastCode = localStorage.getItem('ustaz_exam_last_code:' + EXAM_ID);
+      if (lastCode) $('scode').value = lastCode;
+    } catch (e) {}
+    document.addEventListener('visibilitychange', function () {
+      if (!state.active || state.submitting) return;
+      saveDraft();
+      if (document.hidden) onLeave();
+    });
+    window.addEventListener('pagehide', function () { if (state.active && !state.submitting) saveDraft(); });
+    window.addEventListener('online', function () { if (state.needResubmit && !state.submitting) finish(true); });
     $('start').addEventListener('click', start);
     $('scode').addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
     $('submit').addEventListener('click', function () {

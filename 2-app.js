@@ -1285,6 +1285,23 @@
         }
     }
 
+    // مسار إعادة فتح محاولة طالب — مخفي لحد ما أستاذ محمد يوافق عليه
+    var EXAM_REOPEN_UI = false;
+
+    function examReopenBtnHtml(x) {
+        if (!EXAM_REOPEN_UI) return '';
+        return '<button class="btn btn--ghost btn--full" data-act="exam-reopen" data-attempt="' + esc(x.id) + '" style="margin-top:8px">إعادة فتح المحاولة</button>';
+    }
+
+    async function reopenExamAttempt(id) {
+        if (!confirm('هترجّع المحاولة دي للطالب من الأول: الوقت يرجع كامل، وعدد مرات الخروج يترجع صفر، وإجاباته المقالية تفضل محفوظة. تكمّل؟')) return;
+        const r = await sb.rpc('staff_exam_reopen', { p_attempt: id });
+        if (r && r.error) { flash('err', 'مش عارف أرجّع المحاولة: ' + String(r.error.message || r.error)); return; }
+        flash('ok', 'المحاولة رجعت للطالب من الأول.');
+        await fetchExamResults();
+        renderResultsView();
+    }
+
     function examResultsHtml() {
         const list = (state.examResults || []).filter(function (x) { return x.mcq_score !== null && x.mcq_score !== undefined; });
         if (state.examResultsError) {
@@ -1300,8 +1317,8 @@
             list.map(function (x) {
                 const ex = x.exits || 0;
                 const exitPill = ex > 0
-                    ? '<span class="pill pill--late">خرج ' + ex + ' مرة</span>'
-                    : '<span class="pill pill--ok">مخرجش</span>';
+                    ? '<span class="pill pill--late">خرج من الصفحة ' + ex + ' مرة</span>'
+                    : '<span class="pill pill--ok">مخرجش من الصفحة</span>';
                 const overPill = x.over_time ? ' <span class="pill pill--late">خلص وقته</span>' : '';
                 const secs = x.seconds || 0;
                 const mins = Math.floor(secs / 60), rem = secs % 60;
@@ -1310,6 +1327,7 @@
                     '<b>' + esc(x.student_name || '') + '</b> ' + exitPill + overPill +
                     '<div class="meta">' + esc(x.grade || '') + ' · ' + esc(x.branch || 'من غير مقر') + ' · ' + esc(fmtDate(x.created_at)) + '</div>' +
                     '<div class="meta">اختر <b>' + (x.mcq_score || 0) + ' / ' + (x.mcq_max || 0) + '</b> · مقالي ' + (x.essay_max || 0) + ' درجة (تصحيح الأستاذ) · الوقت ' + timeTxt + '</div>' +
+                    examReopenBtnHtml(x) +
                 '</div>';
             }).join('');
     }
@@ -1416,6 +1434,9 @@
         if (gs) gs.addEventListener('change', function () { state.resultsGame = gs.value || ''; renderResultsView(); });
         const bs = document.getElementById('resb');
         if (bs) bs.addEventListener('change', function () { state.resultsBranch = bs.value || ''; renderResultsView(); });
+        document.querySelectorAll('[data-act="exam-reopen"]').forEach(function (btn) {
+            btn.addEventListener('click', function () { reopenExamAttempt(btn.getAttribute('data-attempt')); });
+        });
         document.querySelectorAll('[data-act="res-refresh"]').forEach(function (btn) {
             btn.addEventListener('click', async function () { await fetchGameResults(); await fetchExamResults(); renderResultsView(); });
         });
