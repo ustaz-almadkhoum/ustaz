@@ -73,6 +73,12 @@ textarea:focus{outline:none;border-color:var(--gold)}
 .sqm{font-size:10.5px;color:#6b5a2a;background:#f3e9d2;border-radius:999px;padding:1px 7px;margin-inline-start:6px;white-space:nowrap}
 .essay{background:#fffdf8}
 .hide{display:none !important}
+.warn{position:fixed;inset:0;z-index:50;background:rgba(8,8,8,.86);display:flex;align-items:center;justify-content:center;padding:18px}
+.warn__box{background:#fdf8ef;border:2px solid var(--red);border-radius:16px;max-width:420px;padding:18px 16px;text-align:center;box-shadow:0 18px 48px rgba(0,0,0,.6)}
+.warn__box h3{margin:0 0 8px;font-size:18px;color:var(--red)}
+.warn__box p{margin:0 0 6px;font-size:13.5px;line-height:1.9;color:var(--ink2)}
+.warn__box b{color:var(--ink)}
+.warn__box button{margin-top:12px;font:inherit;font-weight:800;font-size:15px;padding:11px 20px;border:0;border-radius:12px;background:var(--red);color:#fff;cursor:pointer;width:100%}
 </style>
 </head>
 <body>
@@ -108,7 +114,7 @@ textarea:focus{outline:none;border-color:var(--gold)}
   var SB_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
   var EXAM_ID = new URLSearchParams(location.search).get('e') || '';
 
-  var state = { exam: null, ident: null, answers: {}, startedAt: null };
+  var state = { exam: null, ident: null, answers: {}, startedAt: null, deadline: 0, timer: null, submitting: false, exits: 0, active: false };
   var sb = window.supabase.createClient(SB_URL, SB_KEY);
 
   function $(id) { return document.getElementById(id); }
@@ -192,7 +198,11 @@ textarea:focus{outline:none;border-color:var(--gold)}
     $('answered').textContent = arNum(n);
   }
 
-  function finish() {
+  function finish(auto, byExit) {
+    if (state.submitting && !auto) return;
+    state.submitting = true;
+    state.active = false;
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
     var e = state.exam;
     var mcqAnswers = {};
     (e.mcq || []).forEach(function (q, i) {
@@ -217,7 +227,8 @@ textarea:focus{outline:none;border-color:var(--gold)}
       p_answers: mcqAnswers,
       p_essay: essayAnswers,
       p_seconds: Math.round((Date.now() - state.startedAt) / 1000),
-      p_ua: navigator.userAgent
+      p_ua: navigator.userAgent,
+      p_exits: state.exits
     }).then(function (r) {
       var d = r && r.data;
       $('subbar').classList.add('hide');
@@ -226,7 +237,7 @@ textarea:focus{outline:none;border-color:var(--gold)}
       var box = document.createElement('div');
       box.className = 'done';
       if (d && d.ok) {
-        box.innerHTML = '<h2>تم تسليم الامتحان</h2>' +
+        box.innerHTML = '<h2>' + (byExit ? 'اتسلّم تلقائيًا' : 'تم تسليم الامتحان') + '</h2>' +
           '<div class="score">' + arNum(d.mcq_score) + ' / ' + arNum(d.mcq_max) + '</div>' +
           '<p>دي درجتك في جزء «اختر» واتحسبت على السيرفر.<br>' +
           'الأسئلة المقالية (' + arNum(d.essay_max) + ' درجة) اتحفظت زي ما كتبتها وهتصحح من الأستاذ.</p>';
@@ -243,7 +254,75 @@ textarea:focus{outline:none;border-color:var(--gold)}
     });
   }
 
+  function showWarning(second) {
+    var w = document.createElement('div');
+    w.className = 'warn';
+    w.id = 'exitwarn';
+    w.innerHTML = '<div class="warn__box">' +
+      '<h3>' + (second ? 'اتسلّم الامتحان تلقائيًا' : 'تحذير: خرجت من صفحة الامتحان') + '</h3>' +
+      (second
+        ? '<p>خرجت من صفحة الامتحان <b>مرتين</b>، فالامتحان اتسلّم تلقائيًا وهيتصحح زي ما هو.</p>'
+        : '<p>خروجك من صفحة الامتحان <b>بيتسجل</b> ويظهر للأستاذ.</p>' +
+          '<p>لو خرجت تاني، <b>الامتحان هيتسلّم تلقائيًا</b> ومش هتقدر تكمّل.</p>') +
+      (second ? '' : '<button id="backexam">رجعت للامتحان وهركز</button>') +
+      '</div>';
+    document.body.appendChild(w);
+    if (!second) {
+      var b = document.getElementById('backexam');
+      if (b) b.addEventListener('click', function () { w.remove(); });
+    }
+  }
+
+  function onLeave() {
+    if (!state.active || state.submitting) return;
+    state.exits += 1;
+    try {
+      sb.rpc('exam_log_exit', { p_exam: EXAM_ID, p_code: state.ident.code });
+    } catch (e) {}
+    if (state.exits >= 2) {
+      state.submitting = true;
+      showWarning(true);
+      setTimeout(function () { finish(true, true); }, 1200);
+    } else {
+      showWarning(false);
+    }
+  }
+
   function gateError(msg) { $('iderr').textContent = msg || ''; }
+
+  function fmtClock(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s2 = sec % 60;
+    return arNum(m) + ':' + (s2 < 10 ? '٠' : '') + arNum(s2);
+  }
+
+  function startTimer() {
+    if (state.timer) clearInterval(state.timer);
+    var el = $('timer');
+    if (!el) {
+      var b = document.createElement('span');
+      b.className = 'badge red';
+      b.id = 'timer';
+      $('xbadges').appendChild(b);
+      el = b;
+    }
+    var tick = function () {
+      var left = (state.deadline - Date.now()) / 1000;
+      el.textContent = 'الوقت الباقي: ' + fmtClock(left);
+      if (left <= 0 && !state.submitting) {
+        clearInterval(state.timer);
+        state.timer = null;
+        el.textContent = 'خلص الوقت';
+        if (!state.submitting) {
+          state.submitting = true;
+          alert('خلص وقت الامتحان — بنسلّم إجاباتك اللي كتبتها دلوقتي.');
+          finish(true);
+        }
+      }
+    };
+    tick();
+    state.timer = setInterval(tick, 1000);
+  }
 
   function start() {
     var c = ($('scode').value || '').trim();
@@ -258,7 +337,8 @@ textarea:focus{outline:none;border-color:var(--gold)}
       var d = r && r.data;
       if (!d || !d.ok) {
         var reason = (d && d.reason) || '';
-        if (reason === 'code_not_found') gateError('الكود مش موجود. راجع الكارت أو كلّم الأستاذ.');
+        if (reason === 'already_done') gateError('انت سلّمت الامتحان ده قبل كده' + (d && d.mcq_score != null ? ' — درجتك ' + arNum(d.mcq_score) + ' من ' + arNum(d.mcq_max) : '') + '.');
+        else if (reason === 'code_not_found') gateError('الكود مش موجود. راجع الكارت أو كلّم الأستاذ.');
         else if (reason === 'not_available') gateError('الامتحان مش متاح دلوقتي.');
         else if (reason === 'no_code') gateError('اكتب كود الكارت الأول.');
         else gateError('مش قادر أتحقق من الكود دلوقتي.');
@@ -269,9 +349,14 @@ textarea:focus{outline:none;border-color:var(--gold)}
       state.exam.total = d.total || state.exam.total;
       state.exam.duration = d.duration || state.exam.duration;
       state.startedAt = Date.now();
+      var rem = (typeof d.remaining_seconds === 'number') ? d.remaining_seconds : (state.exam.duration || 0) * 60;
+      state.deadline = Date.now() + Math.max(0, rem) * 1000;
       $('gate').classList.add('hide');
       renderHead();
       renderPaper();
+      state.active = true;
+      startTimer();
+      document.addEventListener('visibilitychange', function () { if (document.hidden) onLeave(); });
     }).catch(function () {
       btn.disabled = false;
       btn.textContent = 'ابدأ الامتحان';
@@ -287,8 +372,9 @@ textarea:focus{outline:none;border-color:var(--gold)}
     $('start').addEventListener('click', start);
     $('scode').addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
     $('submit').addEventListener('click', function () {
+      if (state.submitting) return;
       if (!confirm('تسلّم الامتحان خلاص؟ مش هتقدر تعدّل بعد كده.')) return;
-      finish();
+      finish(false);
     });
   }
 
