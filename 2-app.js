@@ -1011,7 +1011,8 @@
     const CONTENT_SECTIONS = [
         { id: 'sharh', title: 'محاضرات الشرح', note: 'شرح المنهج حصة بحصة' },
         { id: 'review', title: 'محاضرات المراجعات', note: 'مراجعات وملخصات قبل الامتحان' },
-        { id: 'pdf', title: 'الملازم والملفات PDF', note: 'ملازم وواجبات تفتحها وتذاكر منها' }
+        { id: 'pdf', title: 'الملازم والملفات PDF', note: 'ملازم وواجبات تفتحها وتذاكر منها' },
+        { id: 'exams', title: 'الامتحانات', note: 'امتحانات بتتصحح فورًا' }
     ];
 
     const ART_SHARH = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a0812"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#ga)"/><path d="M0 64c20-10 40 4 60-4s40-16 60-6v26H0z" fill="#8f0d22" opacity=".55"/><rect x="14" y="12" width="92" height="44" rx="6" fill="#10231b" stroke="#d4af37" stroke-width="1.4"/><path d="M24 26h40M24 34h58M24 42h28" stroke="#fdf8ef" stroke-width="2.2" stroke-linecap="round" opacity=".85"/><circle cx="94" cy="46" r="5.5" fill="#c8102e"/><path d="M90 52l-7 11" stroke="#d4af37" stroke-width="3" stroke-linecap="round"/></svg>';
@@ -1020,7 +1021,9 @@
 
     const ART_PDF = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="gc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c0a0d"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#gc)"/><path d="M0 66c20-8 42 4 62-4s36-12 58-4v22H0z" fill="#8f0d22" opacity=".45"/><rect x="38" y="10" width="44" height="56" rx="5" fill="#fdf8ef" opacity=".93"/><path d="M70 10l12 12H70z" fill="#d4af37"/><rect x="44" y="42" width="32" height="14" rx="4" fill="#c8102e"/><text x="60" y="52" text-anchor="middle" font-size="9" font-family="Arial, sans-serif" font-weight="bold" fill="#fff">PDF</text><path d="M44 30h18M44 36h26" stroke="#5b5045" stroke-width="1.6" stroke-linecap="round" opacity=".55"/></svg>';
 
-    const CONTENT_ART = { sharh: ART_SHARH, review: ART_REVIEW, pdf: ART_PDF };
+    const ART_EXAMS = '<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="ge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a0710"/><stop offset="1" stop-color="#0d0d0d"/></linearGradient></defs><rect width="120" height="80" fill="url(#ge)"/><path d="M0 62c22-12 44 6 64-4s38-14 56-4v26H0z" fill="#c8102e" opacity=".35"/><rect x="30" y="14" width="44" height="52" rx="5" fill="#fdf8ef" stroke="#d4af37" stroke-width="1.6"/><path d="M38 26h28M38 34h28M38 42h18" stroke="#0d0d0d" stroke-width="2.2" stroke-linecap="round" opacity=".55"/><circle cx="74" cy="52" r="12" fill="#c8102e" stroke="#d4af37" stroke-width="1.6"/><path d="M68 52l4.5 4.5L81 47" stroke="#fdf8ef" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const CONTENT_ART = { sharh: ART_SHARH, review: ART_REVIEW, pdf: ART_PDF, exams: ART_EXAMS };
 
     function branchesHtml(sec, grade) {
         return '<div class="branches">' +
@@ -1029,6 +1032,39 @@
                 return '<button class="btile" type="button" data-branch="' + esc(sec.id) + '|' + esc(grade) + '|' + esc(b.name) + '"><span class="btile__img">' + b.icon + '</span>' + esc(b.name) + '</button>';
             }).join('') + '</div>' +
         '</div>';
+    }
+
+    function examsForGrade(grade) {
+        return (state.exams || []).filter(function (x) { return (x.grade || '') === grade; });
+    }
+
+    function examsHtml(grade) {
+        const list = examsForGrade(grade);
+        let inner;
+        if (!list.length) {
+            inner = '<div class="msg msg--info">مفيش امتحانات منشورة لسه لـ' + esc(gradeLabel(grade)) + '.</div>';
+        } else {
+            inner = list.map(function (x) {
+                return '<a class="gamecard" href="exam.html?e=' + encodeURIComponent(x.id) + '" style="display:flex;align-items:center;gap:11px;text-decoration:none;' +
+                    'background:linear-gradient(135deg,#0d0d0d 0%,#2a1013 100%);border:1px solid rgba(212,175,55,.45);border-radius:14px;' +
+                    'padding:12px 13px;margin:0 0 10px;color:#fdf8ef">' +
+                    '<span style="flex:none;width:44px;height:44px;border-radius:12px;background:#6b0a18;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff">ا</span>' +
+                    '<span style="flex:1;min-width:0"><b style="display:block;font-size:15px;margin-bottom:3px">' + esc(x.title) + '</b>' +
+                    '<span style="display:block;font-size:11.5px;line-height:1.7;color:#f0c9a0">' + esc(x.grade || '') +
+                    (x.total_marks ? ' · ' + esc(String(x.total_marks)) + ' درجة' : '') +
+                    (x.duration_minutes ? ' · ' + esc(String(x.duration_minutes)) + ' دقيقة' : '') +
+                    ' · الدخول بكود الكارت</span></span>' +
+                    '<span style="flex:none;background:#d4af37;color:#0d0d0d;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap">ادخل</span></a>';
+            }).join('');
+        }
+        return '<div class="branches"><div class="branches__title">امتحانات ' + esc(gradeLabel(grade)) + '</div>' + inner + '</div>';
+    }
+
+    async function loadExams() {
+        try {
+            const r = await sb.rpc('exam_list');
+            state.exams = (r && Array.isArray(r.data)) ? r.data : [];
+        } catch (e) { state.exams = []; }
     }
 
     function contentTilesHtml() {
@@ -1044,6 +1080,7 @@
                 (function () {
                     const parts = String(contentOpen || '').split('|');
                     if (parts[0] !== sec.id || !parts[1]) return '';
+                    if (sec.id === 'exams') return examsHtml(parts[1]);
                     return branchesHtml(sec, parts[1]);
                 })() +
             '</div>';
@@ -1776,6 +1813,7 @@
             if (state.view === 'search') { await fetchStudents(); await fetchGroups(); }
             if (state.view === 'files') { await fetchFiles(); }
             if (state.view === 'results') { await fetchGameResults(); }
+            if (state.view === 'content') { await loadExams(); }
         } catch (error) {
             box.innerHTML = '<div class="msg msg--err">' + esc(errText(error)) + '</div>';
             return;

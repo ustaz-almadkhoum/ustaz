@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>امتحان — منصة الأستاذ محمد المدخوم</title>
+<style>
+:root{
+  --page:#fdf8ef; --ink:#14100c; --ink2:#5b5045; --hair:#e6d6b0;
+  --red:#c8102e; --gold:#d4af37; --black:#0d0d0d; --ok:#1c7a4a; --bad:#b3261e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%;
+  font-family:"Geeza Pro","Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+  color:var(--ink);background-color:#0b0b0b;-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:radial-gradient(120% 150% at 50% 0%,rgba(200,16,46,.22),rgba(0,0,0,0) 55%),url(10-smoke.jpg);
+  background-size:cover,cover;background-position:center,center;background-repeat:no-repeat,no-repeat}
+.wrap{position:relative;z-index:1;max-width:640px;margin:0 auto;padding:12px 10px 96px}
+.sheet{background:var(--page);border:1px solid var(--gold);border-radius:18px;
+  box-shadow:0 18px 48px rgba(0,0,0,.5);padding:12px 12px 14px}
+.brandbar{margin-bottom:12px;border-radius:12px;border:1px solid rgba(212,175,55,.55);
+  background:#040405;overflow:hidden}
+.brandbar img{display:block;width:100%;height:auto}
+.head{text-align:center;padding:0 2px 10px}
+.head h1{margin:0;font-size:21px;line-height:1.45}
+.head p{margin:5px 0 0;color:var(--ink2);font-size:13px}
+.badges{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.badge{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:#f3e9d2;color:#6b5a2a}
+.badge.red{background:#fde8eb;color:#8d1024}
+.gate{background:#fff;border:1px solid var(--hair);border-radius:14px;padding:14px}
+.gate h2{margin:0 0 4px;font-size:16px}
+.gate p{margin:0 0 10px;color:var(--ink2);font-size:12.5px;line-height:1.8}
+.gate input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--hair);
+  border-radius:12px;text-align:center;letter-spacing:.5px;background:#fffdf8}
+.gate input:focus{outline:none;border-color:var(--gold)}
+.btn{display:block;width:100%;margin-top:10px;font:inherit;font-weight:800;font-size:16px;
+  padding:12px;border:0;border-radius:12px;background:var(--red);color:#fff;cursor:pointer}
+.btn:disabled{opacity:.6}
+.err{color:var(--bad);font-size:12.5px;margin-top:8px;min-height:16px;text-align:center}
+.sec{margin:16px 0 8px;background:var(--red);color:#fff;border-radius:10px;padding:7px 12px;
+  border-bottom:3px solid var(--gold);font-weight:800;font-size:14.5px;display:flex;justify-content:space-between;gap:8px}
+.sec span{font-weight:700;font-size:12px;opacity:.95}
+.q{background:#fff;border:1px solid var(--hair);border-radius:14px;padding:11px 12px;margin-bottom:10px}
+.q .qh{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+.q .qn{flex:none;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#0d0d0d;
+  display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800}
+.q .qt{font-size:14.5px;line-height:1.85;flex:1}
+.q .qm{flex:none;font-size:11px;font-weight:700;color:#6b5a2a;background:#f3e9d2;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.opt{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--hair);border-radius:10px;
+  padding:9px 11px;margin-bottom:7px;cursor:pointer;background:#fffdf8;font-size:14px;line-height:1.7}
+.opt:last-child{margin-bottom:0}
+.opt input{margin:3px 0 0;accent-color:var(--red);flex:none;width:18px;height:18px}
+.opt.sel{border-color:var(--red);background:#fdeef1}
+textarea{width:100%;min-height:110px;font:inherit;font-size:14px;line-height:1.9;padding:10px 12px;
+  border:1px solid var(--hair);border-radius:10px;background:#fffdf8;resize:vertical}
+textarea:focus{outline:none;border-color:var(--gold)}
+.subbar{position:fixed;bottom:0;right:0;left:0;z-index:5;background:#0d0d0d;border-top:2px solid var(--gold);
+  padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;
+  box-shadow:0 -8px 24px rgba(0,0,0,.45)}
+.subbar .prog{color:#f0e6d2;font-size:12.5px}
+.subbar .prog b{color:var(--gold)}
+.subbar button{font:inherit;font-weight:800;font-size:15px;padding:10px 18px;border-radius:12px;
+  border:0;background:var(--gold);color:#0d0d0d;cursor:pointer}
+.done{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:16px;text-align:center}
+.done h2{margin:0 0 6px;font-size:18px;color:var(--ok)}
+.done .score{font-size:34px;font-weight:800;color:var(--red);margin:6px 0}
+.done p{color:var(--ink2);font-size:13px;line-height:1.9;margin:6px 0 0}
+.sub{margin:0 0 10px}
+.sub:last-child{margin-bottom:0}
+.subq{font-size:13.5px;line-height:1.8;margin:0 0 6px}
+.sqn{font-weight:800;color:#8d1024}
+.sqm{font-size:10.5px;color:#6b5a2a;background:#f3e9d2;border-radius:999px;padding:1px 7px;margin-inline-start:6px;white-space:nowrap}
+.essay{background:#fffdf8}
+.hide{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="sheet">
+    <div class="brandbar"><img src="header-home.jpg" alt="منصة الأستاذ محمد المدخوم"></div>
+    <div class="head">
+      <h1 id="xtitle">امتحان</h1>
+      <p id="xsub">—</p>
+      <div class="badges" id="xbadges"></div>
+    </div>
+    <div id="gate" class="gate">
+      <h2>الدخول بكود الكارت</h2>
+      <p>اكتب كود كارتك زي ما هو مكتوب عليه (مثال: غيث123456)، وبعدها يفتح الامتحان.</p>
+      <input id="scode" inputmode="text" autocomplete="off" placeholder="كود الكارت">
+      <button class="btn" id="start">ابدأ الامتحان</button>
+      <div class="err" id="iderr"></div>
+    </div>
+    <div id="paper" class="hide"></div>
+  </div>
+</div>
+<div class="subbar hide" id="subbar">
+  <div class="prog">جاوبت <b id="answered">0</b> من <b id="totalq">0</b></div>
+  <button id="submit">تسليم الامتحان</button>
+</div>
+
+<script src="6-supabase.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var SB_URL = 'https://svbojpfrxwhzgmfjnftn.supabase.co';
+  var SB_KEY = 'sb_publishable_cyam4LSK8GKUe-fuKlb5rw_KGb0amBF';
+  var EXAM_ID = new URLSearchParams(location.search).get('e') || '';
+
+  var state = { exam: null, ident: null, answers: {}, startedAt: null };
+  var sb = window.supabase.createClient(SB_URL, SB_KEY);
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function arNum(n) {
+    var d = '٠١٢٣٤٥٦٧٨٩';
+    return String(n).replace(/[0-9]/g, function (c) { return d[+c]; });
+  }
+
+  function mcqMax() { return (state.exam.mcq || []).reduce(function (a, q) { return a + (q.marks || 0); }, 0); }
+  function essayMax() { return (state.exam.essay || []).reduce(function (a, q) { return a + (q.marks || 0); }, 0); }
+  function subCount() { return (state.exam.essay || []).reduce(function (a, q) { return a + (q.subs || []).length; }, 0); }
+
+  function renderHead() {
+    var e = state.exam;
+    $('xtitle').textContent = e.title || 'امتحان';
+    $('xsub').textContent = [e.grade, e.subject, 'الدرجة من ' + arNum(e.total || 100)].filter(Boolean).join(' · ');
+    $('xbadges').innerHTML =
+      '<span class="badge">اختر: ' + arNum((e.mcq || []).length) + ' سؤال · ' + arNum(mcqMax()) + ' درجة</span>' +
+      '<span class="badge red">مقالي: ' + arNum((e.essay || []).length) + ' سؤال · ' + arNum(essayMax()) + ' درجة</span>' +
+      (e.duration ? '<span class="badge">المدة: ' + arNum(e.duration) + ' دقيقة</span>' : '');
+  }
+
+  function renderPaper() {
+    var e = state.exam, html = '';
+    html += '<div class="sec">أولاً: اختر الإجابة الصحيحة<span>' + arNum((e.mcq || []).length) + ' سؤال · ' + arNum(mcqMax()) + ' درجة</span></div>';
+    (e.mcq || []).forEach(function (q, i) {
+      html += '<div class="q"><div class="qh"><span class="qn">' + arNum(q.number || (i + 1)) + '</span>' +
+        '<span class="qt">' + esc(q.text) + '</span><span class="qm">' + arNum(q.marks) + ' درجة</span></div>';
+      (q.options || []).forEach(function (o, j) {
+        html += '<label class="opt" data-q="' + (q.number || (i + 1)) + '" data-o="' + j + '">' +
+          '<input type="radio" name="m' + i + '" value="' + j + '">' +
+          '<span><b style="color:#8d1024">' + esc(o.key) + ')</b> ' + esc(o.text) + '</span></label>';
+      });
+      html += '</div>';
+    });
+    html += '<div class="sec">ثانياً: الأسئلة المقالية<span>' + arNum((e.essay || []).length) + ' أسئلة · ' + arNum(essayMax()) + ' درجة</span></div>';
+    (e.essay || []).forEach(function (q, i) {
+      html += '<div class="q essay"><div class="qh"><span class="qn">' + arNum((e.mcq || []).length + i + 1) + '</span>' +
+        '<span class="qt"><b>' + esc(q.title) + '</b></span><span class="qm">' + arNum(q.marks) + ' درجة</span></div>';
+      (q.subs || []).forEach(function (sq, j) {
+        html += '<div class="sub"><div class="subq"><span class="sqn">' + arNum(j + 1) + ')</span> ' + esc(sq.text) +
+          '<span class="sqm">' + arNum(sq.marks) + '</span></div>' +
+          '<textarea id="e' + i + '_' + j + '" placeholder="اكتب إجابتك هنا…"></textarea></div>';
+      });
+      html += '</div>';
+    });
+    $('paper').innerHTML = html;
+    $('paper').classList.remove('hide');
+    $('subbar').classList.remove('hide');
+    $('totalq').textContent = arNum((e.mcq || []).length + subCount());
+
+    $('paper').addEventListener('click', function (ev) {
+      var lab = ev.target.closest ? ev.target.closest('.opt') : null;
+      if (!lab) return;
+      var qk = lab.getAttribute('data-q');
+      var all = $('paper').querySelectorAll('.opt[data-q="' + qk + '"]');
+      for (var i = 0; i < all.length; i++) all[i].classList.remove('sel');
+      lab.classList.add('sel');
+      state.answers['m' + qk] = parseInt(lab.getAttribute('data-o'), 10);
+      updateProgress();
+    });
+    $('paper').addEventListener('input', function (ev) {
+      if (ev.target.tagName === 'TEXTAREA') {
+        state.answers['e' + ev.target.id.slice(1)] = ev.target.value;
+        updateProgress();
+      }
+    });
+  }
+
+  function updateProgress() {
+    var e = state.exam, n = 0;
+    (e.mcq || []).forEach(function (q, i) { if (state.answers['m' + (q.number || (i + 1))] !== undefined) n++; });
+    (e.essay || []).forEach(function (q, i) {
+      (q.subs || []).forEach(function (sq, j) { var v = state.answers['e' + i + '_' + j]; if (v && v.trim()) n++; });
+    });
+    $('answered').textContent = arNum(n);
+  }
+
+  function finish() {
+    var e = state.exam;
+    var mcqAnswers = {};
+    (e.mcq || []).forEach(function (q, i) {
+      var k = q.number || (i + 1);
+      if (state.answers['m' + k] !== undefined) mcqAnswers[String(k)] = state.answers['m' + k];
+    });
+    var essayAnswers = [];
+    (e.essay || []).forEach(function (q, i) {
+      (q.subs || []).forEach(function (sq, j) {
+        essayAnswers.push({
+          essay: i + 1, title: q.title, sub: j + 1, question: sq.text, marks: sq.marks,
+          answer: ((state.answers['e' + i + '_' + j] || '')).trim()
+        });
+      });
+    });
+    var btn = $('submit');
+    btn.disabled = true;
+    btn.textContent = 'بنسلّم…';
+    sb.rpc('exam_submit', {
+      p_exam: EXAM_ID,
+      p_code: state.ident.code,
+      p_answers: mcqAnswers,
+      p_essay: essayAnswers,
+      p_seconds: Math.round((Date.now() - state.startedAt) / 1000),
+      p_ua: navigator.userAgent
+    }).then(function (r) {
+      var d = r && r.data;
+      $('subbar').classList.add('hide');
+      $('paper').classList.add('hide');
+      $('gate').classList.add('hide');
+      var box = document.createElement('div');
+      box.className = 'done';
+      if (d && d.ok) {
+        box.innerHTML = '<h2>تم تسليم الامتحان</h2>' +
+          '<div class="score">' + arNum(d.mcq_score) + ' / ' + arNum(d.mcq_max) + '</div>' +
+          '<p>دي درجتك في جزء «اختر» واتحسبت على السيرفر.<br>' +
+          'الأسئلة المقالية (' + arNum(d.essay_max) + ' درجة) اتحفظت زي ما كتبتها وهتصحح من الأستاذ.</p>';
+      } else {
+        box.innerHTML = '<h2 style="color:#b3261e">التسليم ما تمّش</h2>' +
+          '<p>' + esc((d && d.reason === 'not_available') ? 'الامتحان مش متاح دلوقتي. كلّم الأستاذ.'
+            : 'مش قادر أسجّل إجاباتك دلوقتي. جرّب تاني بعد شوية.') + '</p>';
+      }
+      $('paper').parentNode.appendChild(box);
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = 'تسليم الامتحان';
+      alert('مش قادر أتصل بالمنصة دلوقتي. جرّب تاني.');
+    });
+  }
+
+  function gateError(msg) { $('iderr').textContent = msg || ''; }
+
+  function start() {
+    var c = ($('scode').value || '').trim();
+    gateError('');
+    if (!c) { gateError('اكتب كود الكارت الأول.'); return; }
+    var btn = $('start');
+    btn.disabled = true;
+    btn.textContent = 'بنتأكد من الكود…';
+    sb.rpc('exam_get', { p_exam: EXAM_ID, p_code: c }).then(function (r) {
+      btn.disabled = false;
+      btn.textContent = 'ابدأ الامتحان';
+      var d = r && r.data;
+      if (!d || !d.ok) {
+        var reason = (d && d.reason) || '';
+        if (reason === 'code_not_found') gateError('الكود مش موجود. راجع الكارت أو كلّم الأستاذ.');
+        else if (reason === 'not_available') gateError('الامتحان مش متاح دلوقتي.');
+        else if (reason === 'no_code') gateError('اكتب كود الكارت الأول.');
+        else gateError('مش قادر أتحقق من الكود دلوقتي.');
+        return;
+      }
+      state.ident = { name: d.student_name || '', code: c };
+      state.exam = d.exam || {};
+      state.exam.total = d.total || state.exam.total;
+      state.exam.duration = d.duration || state.exam.duration;
+      state.startedAt = Date.now();
+      $('gate').classList.add('hide');
+      renderHead();
+      renderPaper();
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = 'ابدأ الامتحان';
+      gateError('مش قادر أتصل بالمنصة دلوقتي.');
+    });
+  }
+
+  function boot() {
+    if (!EXAM_ID) {
+      $('gate').innerHTML = '<h2>الامتحان مش موجود</h2><p>افتح الامتحان من صفحة المحتوى في المنصة.</p>';
+      return;
+    }
+    $('start').addEventListener('click', start);
+    $('scode').addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
+    $('submit').addEventListener('click', function () {
+      if (!confirm('تسلّم الامتحان خلاص؟ مش هتقدر تعدّل بعد كده.')) return;
+      finish();
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+</body>
+</html>
