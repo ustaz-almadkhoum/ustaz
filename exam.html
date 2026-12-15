@@ -366,7 +366,7 @@ textarea:focus{outline:none;border-color:var(--gold)}
     saveDraft();
     state.exits += 1;
     try {
-      sb.rpc('exam_log_exit', { p_exam: EXAM_ID, p_code: state.ident.code });
+      sb.rpc('exam_log_exit', { p_exam: EXAM_ID, p_code: state.ident.code }).then(function () {}, function () {});
     } catch (e) {}
     if (state.exits >= 2) {
       state.submitting = true;
