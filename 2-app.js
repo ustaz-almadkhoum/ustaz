@@ -1094,6 +1094,51 @@
     const CONTENT_BUCKET = 'content';
     const CARDS_BUCKET = 'cards';
 
+    const STORY_VIDEOS = [
+        { id: 'iikMcJH9VCE', title: 'حكايات الغريب', minutes: 28 },
+        { id: 'O45rMS5WLgU', title: 'عودة الروح', minutes: 25 },
+        { id: 'iAPVJSCqvlo', title: 'كفاح طيبة', minutes: 20 },
+        { id: 'snB21fM30YY', title: 'الأرض', minutes: 20 },
+        { id: 'QhL3ZZv6HMw', title: 'شمس وليل', minutes: 31 }
+    ];
+
+    function storyVideosFor(secId, grade, subject) {
+        if (secId !== 'sharh' || grade !== 'الثاني بكالوريا' || subject !== 'القصة') return [];
+        return STORY_VIDEOS;
+    }
+
+    function storyVideosHtml(list) {
+        if (!list.length) return '';
+        return '<div style="margin:0 0 10px">' +
+            '<div class="meta" style="margin:0 0 8px;font-weight:700;color:#d4af37">فيديوهات الروايات على يوتيوب</div>' +
+            list.map(function (v, i) {
+                return '<button type="button" class="gamecard" data-video="' + esc(v.id) + '" data-vtitle="' + esc(v.title) + '" style="display:flex;align-items:center;gap:11px;width:100%;text-align:right;cursor:pointer;font:inherit;' +
+                    'background:linear-gradient(135deg,#0d0d0d 0%,#2a1013 100%);border:1px solid rgba(212,175,55,.45);border-radius:14px;' +
+                    'padding:10px 11px;margin:0 0 8px;color:#fdf8ef">' +
+                    '<img src="https://img.youtube.com/vi/' + esc(v.id) + '/default.jpg" alt="" style="flex:none;width:72px;height:54px;object-fit:cover;border-radius:8px">' +
+                    '<span style="flex:1;min-width:0"><b style="display:block;font-size:14.5px;margin-bottom:3px">' + esc(arNum(i + 1)) + ') ' + esc(v.title) + '</b>' +
+                    '<span style="display:block;font-size:11.5px;color:#f0c9a0">من روائع الأدب · ' + esc(arNum(v.minutes)) + ' دقيقة</span></span>' +
+                    '<span style="flex:none;background:#d4af37;color:#0d0d0d;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap">شاهد</span></button>';
+            }).join('') +
+        '</div>';
+    }
+
+    function openStoryVideo(id, title) {
+        const wrap = document.createElement('div');
+        wrap.className = 'modal-back';
+        wrap.innerHTML = '<div class="modal" style="max-width:900px;width:96vw"><h3>' + esc(title || '') + '</h3>' +
+            '<div style="position:relative;padding-top:56.25%;background:#000;border-radius:12px;overflow:hidden">' +
+            '<iframe src="https://www.youtube-nocookie.com/embed/' + esc(id) + '?rel=0" title="' + esc(title || '') + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen ' +
+            'style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>' +
+            '<div class="actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+            '<a class="btn" href="https://www.youtube.com/watch?v=' + esc(id) + '" target="_blank" rel="noopener" style="text-decoration:none">افتح على يوتيوب</a>' +
+            '<button class="btn btn--ghost" type="button" data-close>إغلاق</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', function (ev) {
+            if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
+        });
+    }
+
     function contentPrefix(secId, grade, subject) {
         const gi = GRADES.indexOf(grade);
         const names = SUBJECTS.map(function (s) { return s.name; });
@@ -1107,6 +1152,7 @@
         const wrap = document.createElement('div');
         wrap.className = 'modal-back';
         wrap.innerHTML = '<div class="modal"><h3>' + esc((sec ? sec.title : '') + ' — ' + gradeLabel(grade) + ' — ' + subject) + '</h3>' +
+            '<div id="cf-videos"></div>' +
             '<div id="cf-list"><div class="msg msg--info">بنجيب الملفات…</div></div>' +
             (can('register') ? '<div class="field" style="margin-top:10px"><label>ارفع ملف PDF</label><input type="file" id="cf-file" accept="application/pdf"></div>' +
                 '<div class="actions"><button class="btn" type="button" id="cf-up">رفع الملف</button></div>' : '') +
@@ -1126,6 +1172,14 @@
             if (ev.target === wrap || ev.target.hasAttribute('data-close')) wrap.remove();
         });
         const listBox = wrap.querySelector('#cf-list');
+        const vids = storyVideosFor(secId, grade, subject);
+        if (vids.length) {
+            const vbox = wrap.querySelector('#cf-videos');
+            vbox.innerHTML = storyVideosHtml(vids);
+            vbox.querySelectorAll('[data-video]').forEach(function (b) {
+                b.addEventListener('click', function () { openStoryVideo(b.getAttribute('data-video'), b.getAttribute('data-vtitle')); });
+            });
+        }
         const load = async function () {
             const r = await sb.storage.from(CONTENT_BUCKET).list(prefix.replace(/\/$/, ''), { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
             if (r.error) { listBox.innerHTML = '<div class="msg msg--err">' + esc(errText(r.error)) + '</div>'; return; }
