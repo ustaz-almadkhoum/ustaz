@@ -2491,7 +2491,7 @@
                         '<td dir="ltr">' + esc(s.student_phone || '—') + '</td><td dir="ltr">' + esc(s.parent_phone || '—') + '</td>' +
                         '<td class="actions">' + (can('register') ? '<button class="btn btn--ghost btn--sm" data-edit="' + esc(s.id) + '">تعديل</button> <button class="btn btn--ghost btn--sm" data-move="' + esc(s.id) + '">نقل</button>' : '') +
                         (isOwner() ? ' <button class="btn btn--danger btn--sm" data-del="' + esc(s.id) + '">حذف</button>' : '') +
-                        (isOwner() ? (s.link_code
+                        ((isOwner() || can('codes')) ? (s.link_code
                             ? ' <span class="pill" dir="ltr" title="كود الكارت">' + esc(s.link_code) + '</span>'
                             : ' <button class="btn btn--ghost btn--sm" data-issue-code="' + esc(s.id) + '">طلّع كود</button>') : '') + '</td></tr>';
                 }).join('') + '</tbody></table></div>'
@@ -2775,6 +2775,7 @@
                         '<label class="switch"><input type="checkbox" data-staff-flag="register" data-id="' + esc(s.id) + '"' + (s.can_register ? ' checked' : '') + '> يسجل</label>' +
                         '<label class="switch"><input type="checkbox" data-staff-flag="attendance" data-id="' + esc(s.id) + '"' + (s.can_attendance ? ' checked' : '') + '> حضور</label>' +
                         '<label class="switch"><input type="checkbox" data-staff-flag="message" data-id="' + esc(s.id) + '"' + (s.can_message ? ' checked' : '') + '> يبعت رسائل</label>' +
+                        '<label class="switch"><input type="checkbox" data-staff-flag="codes" data-id="' + esc(s.id) + '"' + (s.can_codes ? ' checked' : '') + '> يطلّع أكواد</label>' +
                         '<button class="btn btn--ghost btn--sm" data-passwd="' + esc(s.id) + '" data-name="' + esc(s.full_name || '') + '">تغيير الباسورد</button>' +
                         '</div>') +
                     '</div>';
